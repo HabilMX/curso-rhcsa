@@ -1,4 +1,4 @@
-# Lição R00 — O servidor Red Hat
+# Lição R00 — Seu servidor Red Hat
 
 **Por Dorian Chávez, cofundador da Hábil e arquiteto de integração.**
 

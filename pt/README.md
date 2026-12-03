@@ -1,0 +1,38 @@
+# Rumo à RHCSA
+
+**Por Dorian Chávez, cofundador da Hábil e arquiteto de integração.**
+
+**Página do curso:** [habil.mx/pt/cursos/rhcsa/](https://www.habil.mx/pt/cursos/rhcsa/), com o programa e as lições em cinco idiomas.
+
+> 🚧 **Em construção.** Este curso está sendo escrito. As lições aparecem aqui à medida que são revisadas e
+> testadas em uma máquina real.
+
+**Para quem é:** para quem já cuida de um servidor Linux e agora quer fazer o mesmo na família Red Hat.
+
+**O que você vai saber no fim:** percorrer, um por um, os temas que a página oficial do exame
+[RHCSA (EX200) da Red Hat](https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam)
+lista hoje, praticados à mão. O curso mostra onde você está diante da RHCSA: o que você já praticou e o que ainda
+falta. O exame é aplicado pela Red Hat; este curso não o substitui.
+
+**O que você precisa antes de começar:** o curso [«Sysadmin em Linux»](https://www.habil.mx/pt/cursos/sysadmin-linux/) da
+casa, ou já cuidar de um servidor Linux sem ajuda: usuários, permissões, pacotes, serviços, rede, SSH e firewall.
+
+## Onde você pratica
+
+Em **uma máquina virtual sua** com AlmaLinux 10, da família Red Hat, que você descarta e cria de novo. Nada se pratica
+em uma máquina que importe.
+
+## Como se aprende aqui
+
+- **Uma ideia nova por lição.** O resto vem dado e explicado.
+- **Prever, rodar, comparar.** Antes de cada comando, você anota o que acha que vai acontecer; depois, confere.
+- **A verificação é automática.** Cada lição traz um `verifica` que revisa o estado da sua máquina e diz o que falta.
+
+## As lições
+
+Seguem em ordem: cada uma parte do que a anterior deixou. Comece pela
+[00 · Seu servidor Red Hat](00-tu-servidor-red-hat.md), que deixa pronta a sua máquina virtual com AlmaLinux. As demais são publicadas aqui conforme forem testadas; o programa completo está na página do curso.
+
+## Licença
+
+O material está sob CC BY-SA 4.0 e o código dos exercícios sob MIT. Ver [LICENSE.md](../LICENSE.md).

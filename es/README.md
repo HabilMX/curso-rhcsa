@@ -1,0 +1,39 @@
+# Rumbo a la RHCSA
+
+**Por Dorian Chávez, cofundador de Hábil y arquitecto de integración.**
+
+**La página del curso:** [habil.mx/es/cursos/rhcsa/](https://www.habil.mx/es/cursos/rhcsa/), con el temario y las lecciones en cinco idiomas.
+
+> 🚧 **En construcción.** Este curso se está escribiendo. Las lecciones aparecen aquí conforme quedan revisadas y
+> probadas en una máquina real.
+
+**Para quién es:** para quien ya cuida un servidor Linux y ahora quiere hacer lo mismo en la familia Red Hat.
+
+**Qué vas a terminar sabiendo:** recorrer, uno por uno, los temas que la página oficial del examen
+[RHCSA (EX200) de Red Hat](https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam)
+lista hoy, practicados a mano. El curso te deja ubicado frente a la RHCSA: qué ya practicaste y qué te falta. El
+examen lo aplica Red Hat; este curso no lo sustituye.
+
+**Lo que necesitas antes de empezar:** el curso [«Sysadmin en Linux»](https://www.habil.mx/es/cursos/sysadmin-linux/)
+de esta casa, o cuidar ya un servidor Linux sin ayuda: usuarios, permisos, paquetes, servicios, red, SSH y firewall.
+
+## Dónde se practica
+
+En una **máquina virtual tuya** con AlmaLinux 10, de la familia Red Hat, que tiras y vuelves a crear. Nada se
+practica en una máquina que importe.
+
+## Cómo se aprende aquí
+
+- **Una idea nueva por lección.** Lo demás viene dado y explicado.
+- **Predices, corres, comparas.** Antes de cada comando anotas qué crees que va a pasar; después lo compruebas.
+- **Se comprueba solo.** Cada lección trae un `verifica` que revisa el estado de tu máquina y te dice qué te falta.
+
+## Las lecciones
+
+Se hacen en orden: cada una parte de lo que dejó la anterior. Empieza por la
+[00 · Tu servidor Red Hat](00-tu-servidor-red-hat.md), que deja lista tu máquina virtual con AlmaLinux. Las demás se
+publican aquí conforme quedan probadas; el temario completo está en la página del curso.
+
+## Licencia
+
+El material va bajo CC BY-SA 4.0 y el código de los ejercicios bajo MIT. Ver [LICENSE.md](../LICENSE.md).

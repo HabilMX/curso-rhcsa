@@ -1,0 +1,40 @@
+# En route vers la RHCSA
+
+**Par Dorian Chávez, cofondateur de Hábil et architecte d'intégration.**
+
+**Page du cours :** [habil.mx/fr/cours/rhcsa/](https://www.habil.mx/fr/cours/rhcsa/), avec le programme et les leçons en cinq langues.
+
+> 🚧 **En construction.** Ce cours est en cours d'écriture. Les leçons apparaissent ici dès qu'elles ont été
+> relues et testées sur une vraie machine.
+
+**Pour qui :** pour qui prend déjà soin d'un serveur Linux et veut maintenant faire la même chose sur la famille Red Hat.
+
+**Ce que tu sauras faire à la fin :** parcourir, un par un, les sujets que la page officielle de l'examen
+[RHCSA (EX200) de Red Hat](https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam)
+liste aujourd'hui, pratiqués à la main. Le cours te situe face à la RHCSA : ce que tu as déjà pratiqué et ce qu'il te
+manque. L'examen est organisé par Red Hat ; ce cours ne le remplace pas.
+
+**Ce qu'il te faut avant de commencer :** notre cours [« Sysadmin sous Linux »](https://www.habil.mx/fr/cours/sysadmin-linux/),
+ou prendre déjà soin d'un serveur Linux sans aide : utilisateurs, permissions, paquets, services, réseau, SSH et pare-feu.
+
+## Où l'on pratique
+
+Sur **ta propre machine virtuelle** avec AlmaLinux 10, de la famille Red Hat, que tu jettes et recrées. Rien ne se
+pratique sur une machine qui compte.
+
+## Comment on apprend ici
+
+- **Une idée nouvelle par leçon.** Le reste est fourni et expliqué.
+- **Prédire, lancer, comparer.** Avant chaque commande, tu notes ce que tu penses qu'il va se passer ; ensuite,
+  tu le vérifies.
+- **Ça se vérifie tout seul.** Chaque leçon apporte un `verifica` qui examine l'état de ta machine et te dit ce
+  qu'il te manque.
+
+## Les leçons
+
+Elles se suivent dans l'ordre : chacune part de ce que la précédente a laissé. Commence par la
+[00 · Ton serveur Red Hat](00-tu-servidor-red-hat.md), qui prépare ta machine virtuelle avec AlmaLinux. Les autres sont publiées ici au fur et à mesure qu'elles sont testées ; le programme complet est sur la page du cours.
+
+## Licence
+
+Le contenu est sous CC BY-SA 4.0 et le code des exercices sous MIT. Voir [LICENSE.md](../LICENSE.md).

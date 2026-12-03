@@ -1,0 +1,39 @@
+# On the Road to the RHCSA
+
+**By Dorian Chávez, co-founder of Hábil and integration architect.**
+
+**Course page:** [habil.mx/en/courses/rhcsa/](https://www.habil.mx/en/courses/rhcsa/), with the syllabus and the lessons in five languages.
+
+> 🚧 **Under construction.** This course is being written. Lessons appear here once they have been reviewed and
+> tested on a real machine.
+
+**Who it is for:** for anyone who already looks after a Linux server and now wants to do the same on the Red Hat family.
+
+**What you will know by the end:** how to go through, one by one, the topics that the official page of Red Hat's
+[RHCSA (EX200) exam](https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam)
+lists today, practiced by hand. The course shows you where you stand against the RHCSA: what you have already practiced
+and what you still need. The exam is given by Red Hat; this course does not replace it.
+
+**What you need before you start:** our course [“Linux Sysadmin”](https://www.habil.mx/en/courses/sysadmin-linux/),
+or already looking after a Linux server on your own: users, permissions, packages, services, networking, SSH and firewall.
+
+## Where you practice
+
+On **a virtual machine of your own** running AlmaLinux 10, of the Red Hat family, which you throw away and create
+again. Nothing is practiced on a machine that matters.
+
+## How you learn here
+
+- **One new idea per lesson.** Everything else is given and explained.
+- **Predict, run, compare.** Before each command you write down what you think will happen; then you check it.
+- **It checks itself.** Each lesson comes with a `verifica` that looks at the state of your machine and tells you
+  what is missing.
+
+## The lessons
+
+They go in order: each one starts from what the previous one left. Start with
+[00 · Your Red Hat server](00-tu-servidor-red-hat.md), which gets your virtual machine with AlmaLinux ready. The rest are published here as they are tested; the full syllabus is on the course page.
+
+## License
+
+The material is under CC BY-SA 4.0 and the exercise code under MIT. See [LICENSE.md](../LICENSE.md).
