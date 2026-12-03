@@ -42,6 +42,7 @@ Published so far:
 - [03 · Processes, performance and logs that are not erased](03-procesos-rendimiento-y-bitacoras.md): finding, slowing down and ending a process, a tuned profile and a journal that survives the reboot
 - [04 · Software: dnf, rpm and Flatpak](04-software-dnf-rpm-y-flatpak.md): where each package comes from, a repository with its key, a local RPM and a Flatpak application
 - [05 · Partitions and file systems](05-particiones-y-sistemas-de-archivos.md): a new disk with GPT, XFS, ext4, VFAT and swap, mounted at boot by UUID or label
+- [06 · LVM: disks that grow](06-lvm-discos-que-crecen.md): physical volumes, a group and a logical volume that grows with its XFS without unmounting it
 
 ## License
 

@@ -40,6 +40,7 @@ publican aquí conforme quedan probadas; el temario completo está en la página
 - [03 · Procesos, rendimiento y bitácoras que no se borran](03-procesos-rendimiento-y-bitacoras.md): encontrar, frenar y terminar un proceso, un perfil de tuned y un journal que sobrevive al reinicio
 - [04 · Software: dnf, rpm y Flatpak](04-software-dnf-rpm-y-flatpak.md): de dónde viene cada paquete, un repositorio con su llave, un RPM local y una aplicación de Flatpak
 - [05 · Particiones y sistemas de archivos](05-particiones-y-sistemas-de-archivos.md): un disco nuevo con GPT, XFS, ext4, VFAT y swap, montados al arrancar por UUID o etiqueta
+- [06 · LVM: discos que crecen](06-lvm-discos-que-crecen.md): volúmenes físicos, un grupo y un volumen lógico que crece con su XFS sin desmontarlo
 
 ## Licencia
 

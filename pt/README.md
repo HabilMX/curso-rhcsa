@@ -41,6 +41,7 @@ Publicadas até hoje:
 - [03 · Processos, desempenho e registros que não se apagam](03-procesos-rendimiento-y-bitacoras.md): encontrar, frear e terminar um processo, um perfil do tuned e um journal que sobrevive à reinicialização
 - [04 · Software: dnf, rpm e Flatpak](04-software-dnf-rpm-y-flatpak.md): de onde vem cada pacote, um repositório com a chave dele, um RPM local e um aplicativo do Flatpak
 - [05 · Partições e sistemas de arquivos](05-particiones-y-sistemas-de-archivos.md): um disco novo com GPT, XFS, ext4, VFAT e swap, montados na inicialização por UUID ou rótulo
+- [06 · LVM: discos que crescem](06-lvm-discos-que-crecen.md): volumes físicos, um grupo e um volume lógico que cresce com o XFS dele sem desmontá-lo
 
 ## Licença
 

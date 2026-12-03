@@ -8,6 +8,7 @@
 #   bash verifica 03 tu-usuario     (lección R03)
 #   bash verifica 04 tu-usuario     (lección R04)
 #   bash verifica 05 tu-usuario     (lección R05)
+#   bash verifica 06 tu-usuario     (lección R06)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -48,6 +49,14 @@
 #        swap del disco nuevo activa y en /etc/fstab por UUID o etiqueta, y tu marca en cada
 #        sistema de archivos, escrita antes del reinicio. Que probaste el fstab antes de
 #        reiniciar, y la partición que creaste y borraste en el ejercicio, no los ve.
+#   R06: la instantánea antes-r06, que el sistema terminó de arrancar, el volumen lógico
+#        vgr06/lvdatos de al menos 1.5 GiB, que el grupo vgr06 tiene dos o más volúmenes
+#        físicos fuera del disco del sistema, XFS montado en /r06/datos desde ese volumen y
+#        por UUID=, LABEL= (o su nombre de LVM) en /etc/fstab, montado hoy durante el arranque, que
+#        reiniciaste después del último cambio a /etc/fstab, que el XFS creció (no solo el
+#        volumen) y tu marca, escrita antes de extender y antes del reinicio. Para la hora de
+#        extender lee el journal; si no la encuentra, te lo dice y lo marcas tú. Que probaste
+#        el fstab antes de reiniciar, y el volumen que creaste y borraste, no los ve.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -1092,6 +1101,208 @@ verifica_05() {
   done
 }
 
+# R06 — lo que la lección deja en LVM. Todo se lee sin sudo: pvs, vgs y lvs necesitan root
+# (medido: sin sudo contestan «Permiso denegado»), así que se lee lo mismo por otro lado. lsblk
+# dice el tamaño del LV y en qué discos vive; udevadm, a qué VG pertenece cada PV (lo anota
+# LVM al arrancar); findmnt, qué está montado y qué dice /etc/fstab; xfs_info, en cuántos
+# grupos está partido el XFS (si son más de 4, creció después de crearse); systemctl show,
+# cuándo se montó; y journalctl, cuándo corriste lvextend o xfs_growfs con sudo (tu usuario
+# está en wheel y puede leer el journal; la R03 lo dejó persistente). Las fechas de los
+# archivos se leen con ctime (stat %Z), que cp -a y touch no pueden regresar al pasado.
+# No ve si probaste el fstab antes de reiniciar, ni el LV que creaste y borraste: casillas.
+verifica_06() {
+  local usuario="${1:-}" foto raiz lv lvsize lvtipo lvreal pvs_vg disco_pv malos dev tipo real
+  local crudo evaluado activo cuando fin btime cambio fssize ag marca ctime esperado crecio minimo opc origen
+
+  revisar_usuario 06 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r06' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r06» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r06"
+  fi
+
+  entrar "${usuario}" R06 \
+    'echo "R06 entré"
+     export LC_ALL=C
+     lv=/dev/vgr06/lvdatos; p=/r06/datos
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "RAIZ $(lsblk -nrso NAME,TYPE "$(findmnt -nvo SOURCE /)" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"
+     echo "FIN $(systemctl show -p FinishTimestampMonotonic --value 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "FSTAB_CAMBIO $(stat -c %Z /etc/fstab 2>/dev/null)"
+     t=$(lsblk -ndbo SIZE,TYPE "$lv" 2>/dev/null | head -n 1)
+     echo "LV ${t:--} $(readlink -f "$lv" 2>/dev/null)"
+     for d in $(lsblk -nrpo NAME 2>/dev/null); do
+       v=$(udevadm info --query=property "$d" 2>/dev/null | sed -n "s/^LVM_VG_NAME_\(COMPLETE\|INCOMPLETE\)=//p" | head -n 1)
+       [ -n "$v" ] && echo "PV $d $v $(lsblk -nrso NAME,TYPE "$d" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"
+     done
+     k=$(basename "$(readlink -f "$lv" 2>/dev/null)")
+     for b in $(ls "/sys/class/block/$k/slaves" 2>/dev/null); do
+       echo "PV /dev/$b vgr06 $(lsblk -nrso NAME,TYPE "/dev/$b" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"
+     done
+     m=$(findmnt -nvo SOURCE,FSTYPE --mountpoint "$p" 2>/dev/null | head -n 1)
+     echo "MONTA ${m:--} $(readlink -f "$(echo "$m" | cut -d" " -f1)" 2>/dev/null)"
+     c=$(findmnt --fstab -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)
+     e=$(findmnt --fstab --evaluate -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)
+     case "$e" in /*) r=$(readlink -f "$e" 2>/dev/null) ;; *) r="" ;; esac
+     echo "FSTAB ${c:--} ${r:--}"
+     echo "OPC $(findmnt --fstab -nvo OPTIONS --mountpoint "$p" 2>/dev/null | head -n 1)"
+     u=$(systemd-escape -p --suffix=mount "$p" 2>/dev/null)
+     echo "ORIGEN $(systemctl show -p SourcePath --value "$u" 2>/dev/null)"
+     echo "CUANDO $(systemctl show -p ActiveState --value "$u" 2>/dev/null) $(systemctl show -p ActiveEnterTimestampMonotonic --value "$u" 2>/dev/null)"
+     echo "FS $(findmnt -bno SIZE --mountpoint "$p" 2>/dev/null | head -n 1)"
+     echo "AG $(xfs_info "$p" 2>/dev/null | sed -n "s/.*agcount=\([0-9]*\),.*/\1/p" | head -n 1)"
+     if [ -f "$p/marca.txt" ]; then echo "MARCA $(od -An -tx1 "$p/marca.txt" | tr -d " \n") $(stat -c %Z "$p/marca.txt")"; else echo "MARCA falta"; fi
+     desde=$(journalctl -q --no-pager -o short-unix -g "COMMAND=([^ ]*/)?mkfs[.]xfs " 2>/dev/null | grep -v "^--" | grep -E "vgr06[-/]lvdatos([[:space:]]|$)" | tail -n 1 | cut -d. -f1)
+     echo "CRECIO $(journalctl -q --no-pager -o short-unix -g "COMMAND=([^ ]*/)?(lvextend|lvresize|xfs_growfs)( |$)|lvresize_fs_helper: xfs_growfs" 2>/dev/null | grep -v "^--" | grep -v -E -- "--help| -h( |$)" | grep -E "(vgr06[-/]lvdatos|/r06/datos)([[:space:]/]|$)" | awk -v d="${desde:-0}" "{t=\$1; sub(/[.].*/, \"\", t); if (t ~ /^[0-9]+\$/ && t+0 >= d+0) {print t; exit}}")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero algún servicio falló (medí: systemctl is-system-running, «degraded»). Míralo con: systemctl --failed; si es r06-datos.mount, revisa tu /etc/fstab" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running). Si arrancó en modo de emergencia, mira «Si el arranque se detiene» del paso 6 de la R05" ;;
+  esac
+
+  # --- R6.1 · El VG, sus PV y el LV ----------------------------------------------------
+  raiz=$(renglon RAIZ)
+  read -r lvsize lvtipo lvreal <<< "$(renglon LV)"
+  minimo=1610612736   # 1.5 GiB en bytes: lo que pide el paso 6
+  if [ -z "${lvsize}" ] || [ "${lvsize}" = "-" ] || [ "${lvtipo}" != "lvm" ]; then
+    no "No existe el volumen lógico lvdatos en el grupo vgr06 (medí: lsblk /dev/vgr06/lvdatos). Pasos 3 y 4: sudo vgcreate vgr06 … y sudo lvcreate -n lvdatos …"
+  else
+    case "${lvsize}" in
+      *[!0-9]*) no "No pude leer el tamaño de /dev/vgr06/lvdatos (medí: lsblk -b, «${lvsize}»)" ;;
+      *) if [ "${lvsize}" -ge "${minimo}" ]; then
+           si "El grupo vgr06 tiene el volumen lógico lvdatos, de $((lvsize / 1048576)) MiB, al menos 1536 (medí: lsblk -b /dev/vgr06/lvdatos)"
+         else
+           no "El volumen lógico vgr06/lvdatos mide $((lvsize / 1048576)) MiB, menos de los 1536 que pide la lección (medí: lsblk -b). Paso 6: sudo lvextend -r -L 1.5G vgr06/lvdatos"
+         fi ;;
+    esac
+  fi
+  # Cada PV del grupo: «PV dispositivo grupo disco». Salen de dos lados, porque ninguno solo
+  # basta (medido): udev anota el grupo de cada PV al arrancar, pero lo borra si después
+  # extiendes; y /sys dice en qué discos vive el LV, pero no ve un PV del grupo que el LV no use.
+  pvs_vg=$(printf '%s\n' "${ADENTRO}" | awk '$1=="PV" && $3=="vgr06" {print $2}' | sort -u | tr '\n' ' ')
+  malos=$(printf '%s\n' "${ADENTRO}" | awk -v r="${raiz:-x}" '$1=="PV" && $3=="vgr06" && $4==r {print $2}' | sort -u | tr '\n' ' ')
+  set -- ${pvs_vg}
+  if [ "$#" -ge 2 ] && [ -z "${malos}" ]; then
+    si "El grupo vgr06 tiene $# volúmenes físicos, ninguno en el disco del sistema (${raiz}): ${pvs_vg% } (medí: los discos bajo vgr06/lvdatos en /sys y LVM_VG_NAME_COMPLETE o _INCOMPLETE de udevadm)"
+  elif [ -n "${malos}" ]; then
+    no "El grupo vgr06 usa ${malos% }, que está en el disco del sistema (${raiz}) (medí: /sys, udevadm info y lsblk). La lección usa solo los discos nuevos del paso 1"
+  elif [ "$#" -eq 1 ]; then
+    no "El grupo vgr06 tiene un solo volumen físico, ${pvs_vg% } (medí: los discos bajo vgr06/lvdatos en /sys y LVM_VG_NAME_COMPLETE o _INCOMPLETE de udevadm). Paso 6: sudo vgextend vgr06 con tu segundo disco nuevo"
+  else
+    no "No encontré ningún volumen físico del grupo vgr06 (medí: los discos bajo vgr06/lvdatos en /sys y LVM_VG_NAME_COMPLETE o _INCOMPLETE de udevadm). Paso 3: sudo pvcreate y sudo vgcreate vgr06"
+  fi
+
+  # --- R6.1 · Montado, y desde /etc/fstab ------------------------------------------------
+  read -r dev tipo real <<< "$(renglon MONTA)"
+  if [ -z "${dev}" ] || [ "${dev}" = "-" ]; then
+    no "No hay nada montado en /r06/datos (medí: findmnt --mountpoint /r06/datos). Paso 4"
+  elif [ -n "${lvreal}" ] && [ "${real}" = "${lvreal}" ] && [ "${tipo}" = "xfs" ]; then
+    si "/r06/datos tiene xfs y está montado desde ${dev}, que es vgr06/lvdatos (medí: findmnt y readlink -f)"
+  elif [ "${tipo}" != "xfs" ]; then
+    no "/r06/datos tiene «${tipo}», no xfs (medí: findmnt -o FSTYPE). Paso 4: sudo mkfs.xfs"
+  else
+    no "/r06/datos está montado desde ${dev}, que no es vgr06/lvdatos (medí: findmnt y readlink -f). Paso 4"
+  fi
+  read -r crudo evaluado <<< "$(renglon FSTAB)"
+  # Se acepta UUID= o LABEL=, como en la R05, y también el nombre de LVM (/dev/mapper/vgr06-lvdatos
+  # o /dev/vgr06/lvdatos): ese nombre lo fija el grupo, no el orden en que el núcleo encuentra
+  # los discos. No se aceptan /dev/dm-N ni /dev/sdX: esos sí dependen del orden.
+  case "${crudo}" in
+    UUID=*|LABEL=*|/dev/mapper/vgr06-lvdatos|/dev/vgr06/lvdatos)
+      opc=$(renglon OPC)
+      if [[ ",${opc}," == *,noauto,* ]]; then
+        no "/etc/fstab monta /r06/datos con ${crudo}, pero con la opción noauto: así no se monta al arrancar (medí: findmnt --fstab, el cuarto campo, «${opc}»). Paso 4: deja defaults"
+      elif [ -n "${lvreal}" ] && [ "${evaluado}" = "${lvreal}" ]; then
+        si "/etc/fstab monta /r06/datos con ${crudo}, que lleva a vgr06/lvdatos (medí: findmnt --fstab y --evaluate)"
+      else
+        no "/etc/fstab dice ${crudo} para /r06/datos, pero eso no lleva a vgr06/lvdatos (medí: findmnt --fstab --evaluate, «${evaluado}»). Paso 4: copia el UUID de lsblk -f"
+      fi ;;
+    ''|-) no "/etc/fstab no tiene un renglón para /r06/datos (medí: findmnt --fstab). Paso 4" ;;
+    /dev/dm-*) no "/etc/fstab monta /r06/datos con «${crudo}»: ese número cambia según el orden en que se activan los volúmenes (medí: findmnt --fstab). Paso 4: usa UUID=" ;;
+    *) no "/etc/fstab monta /r06/datos con «${crudo}», no por UUID= ni por el nombre del volumen lógico (medí: findmnt --fstab, el primer campo). Paso 4" ;;
+  esac
+
+  # --- R6.1 · Reinicio y montaje al arrancar ---------------------------------------------
+  btime=$(renglon BTIME); cambio=$(renglon FSTAB_CAMBIO)
+  case "${btime}:${cambio}" in
+    :*|*:|*[!0-9:]*) no "No pude leer la hora del arranque o la del cambio a /etc/fstab (medí: btime en /proc/stat y stat %Z de /etc/fstab, «${btime}» y «${cambio}»)" ;;
+    *) if [ "${btime}" -gt "${cambio}" ]; then
+         si "Reiniciaste después del último cambio a /etc/fstab (medí: btime en /proc/stat contra el ctime de /etc/fstab)"
+       else
+         no "/etc/fstab cambió después del arranque de hoy: falta reiniciar para comprobarlo (medí: btime en /proc/stat contra el ctime de /etc/fstab). Paso 7: sudo systemctl reboot"
+       fi ;;
+  esac
+  fin=$(renglon FIN); origen=$(renglon ORIGEN)
+  read -r activo cuando <<< "$(renglon CUANDO)"
+  # Hay que ver las tres cosas: está montado AHORA (findmnt, arriba), su unidad está activa,
+  # y entró en este arranque antes de que el arranque terminara. La hora sola no basta:
+  # systemd la conserva aunque después lo desmontes.
+  case "${fin}:${cuando}" in
+    0:*) no "El sistema todavía no termina de arrancar, así que no puedo saber si /r06/datos se montó al arrancar (medí: systemctl show, FinishTimestampMonotonic «0»). Espera un poco y vuelve a correr el verifica" ;;
+    *[!0-9:]*|:*|*:|*:0) no "No pude leer cuándo se montó /r06/datos (medí: systemctl show, «${activo:-} ${cuando:-}»; si no está montado, sale 0)" ;;
+    *) if [ "${activo}" != "active" ] || [ -z "${dev}" ] || [ "${dev}" = "-" ]; then
+         no "/r06/datos no está montado ahora (medí: findmnt y systemctl show, ActiveState «${activo}»). Paso 7: reinicia y no lo desmontes"
+       elif [ "${origen}" != "/etc/fstab" ]; then
+         no "La unidad que monta /r06/datos no sale de /etc/fstab, sino de «${origen:-ningún archivo}» (medí: systemctl show, SourcePath). La lección lo monta desde /etc/fstab: paso 4"
+       elif [ "${cuando}" -le "${fin}" ]; then
+         si "/r06/datos está montado ahora, por la unidad que systemd armó desde /etc/fstab, y entró antes de que terminara el arranque (medí: findmnt, SourcePath, ActiveState y ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic)"
+       else
+         no "/r06/datos se montó después de terminar el arranque: a mano, no desde /etc/fstab (medí: systemctl show, ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic). Paso 7: reinicia y no lo montes tú"
+       fi ;;
+  esac
+
+  # --- R6.1 · El sistema de archivos creció, no solo el LV --------------------------------
+  fssize=$(renglon FS); ag=$(renglon AG)
+  case "${fssize}:${lvsize}" in
+    *[!0-9:]*|:*|*:) no "No pude comparar el tamaño del sistema de archivos con el del volumen lógico (medí: findmnt -b y lsblk -b, «${fssize}» y «${lvsize}»)" ;;
+    *) if [ $((fssize * 10)) -lt $((lvsize * 9)) ]; then
+         no "El volumen lógico mide $((lvsize / 1048576)) MiB, pero el sistema de archivos solo $((fssize / 1048576)) MiB: creció el LV y el XFS no (medí: findmnt -b contra lsblk -b). Paso 5: sudo xfs_growfs /r06/datos"
+       else
+         case "${ag}" in
+           ''|*[!0-9]*) no "No pude leer en cuántos grupos está el XFS de /r06/datos (medí: xfs_info, «${ag}»)" ;;
+           *) if [ "${ag}" -gt 4 ]; then
+                si "El sistema de archivos ocupa el volumen lógico: mide $((fssize / 1048576)) MiB y tiene ${ag} grupos, más de los 4 con que mkfs.xfs crea uno chico como el del paso 4: señal de que creció (medí: findmnt -b contra lsblk -b, y agcount de xfs_info)"
+              else
+                no "El XFS mide $((fssize / 1048576)) MiB pero tiene ${ag} grupos, como uno recién creado: se le dio formato ya grande, no creció (medí: agcount de xfs_info). Pasos 4 a 6: crea el XFS chico, escribe tu marca y extiéndelo"
+              fi ;;
+         esac
+       fi ;;
+  esac
+
+  # --- R6.1 · La marca: escrita antes de extender, intacta después ------------------------
+  marca=$(renglon MARCA)
+  esperado=$(printf 'alma r06 lvm\n' | od -An -tx1 | tr -d ' \n')
+  ctime=${marca##* }
+  crecio=$(renglon CRECIO)
+  case "${marca}" in
+    falta|'') no "No encontré /r06/datos/marca.txt (medí: que exista; si /r06/datos no está montado, tampoco lo veo). Paso 4" ;;
+    "${esperado} "*)
+      case "${btime}:${ctime}" in
+        *[!0-9:]*|:*|*:) no "No pude comparar la fecha de /r06/datos/marca.txt con el arranque (medí: stat %Z y btime, «${ctime}» y «${btime}»)" ;;
+        *) if [ "${ctime}" -lt "${btime}" ]; then
+             si "/r06/datos/marca.txt dice «alma r06 lvm» y es de antes del reinicio (medí: od, byte por byte, y su ctime contra btime)"
+           else
+             no "/r06/datos/marca.txt dice «alma r06 lvm», pero cambió después del arranque de hoy (medí: su ctime contra btime). Si no has reiniciado desde que la escribiste, reinicia con sudo systemctl reboot y vuelve a correr el verifica; si la tocaste después de reiniciar, rehaz desde el paso 4"
+           fi
+           case "${crecio}" in
+             ''|*[!0-9]*) echo "⚠️  No encontré en el journal cuándo extendiste (medí: journalctl, sudo con lvextend, lvresize o xfs_growfs, o la huella de lvresize_fs_helper, sobre vgr06/lvdatos o /r06/datos, después del último mkfs.xfs). No puedo saber si tu marca es de antes de extender: márcalo tú en tus casillas" ;;
+             *) if [ "${ctime}" -lt "${crecio}" ]; then
+                  si "Tu marca es de antes de la primera vez que extendiste este XFS, y sigue intacta (medí: su ctime contra la primera orden de sudo lvextend, lvresize o xfs_growfs sobre vgr06/lvdatos o /r06/datos que el journal registra después del último mkfs.xfs)"
+                else
+                  no "Tu marca cambió después de la primera vez que extendiste este XFS, así que no prueba que los datos sobrevivieron (medí: su ctime contra la primera orden de lvextend, lvresize o xfs_growfs en el journal, después del último mkfs.xfs). Escríbela antes de extender y no la toques después"
+                fi ;;
+           esac ;;
+      esac ;;
+    *) no "/r06/datos/marca.txt no dice exactamente «alma r06 lvm» en un renglón (medí: od, byte por byte). Paso 4" ;;
+  esac
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -1099,7 +1310,8 @@ case "${1:-}" in
   03) leccion=03; siguiente=04; shift; verifica_03 "$@" ;;
   04) leccion=04; siguiente=05; shift; verifica_04 "$@" ;;
   05) leccion=05; siguiente=06; shift; verifica_05 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario o bash verifica 05 tu-usuario"; exit 2 ;;
+  06) leccion=06; siguiente=07; shift; verifica_06 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario o bash verifica 06 tu-usuario"; exit 2 ;;
 esac
 
 echo

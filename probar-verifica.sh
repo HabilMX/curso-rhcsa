@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 05 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 06 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -494,6 +494,86 @@ ARGUMENTOS_CASO="05 -l" \
 caso "R05 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info05}" "$(adentro05)"
 ARGUMENTOS_CASO="05" \
 caso "R05 sin usuario"           2 "Uso: bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro05)"
+# --- R06: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R06 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba, después de reiniciar (el UUID y las horas son los de
+# esa corrida; los PV salen dos veces porque se leen de udev y de /sys).
+adentro06() {  # adentro06 [sed sobre la salida buena]
+  printf '%s\n' 'R06 entré' 'ESTADO running' 'RAIZ sda' 'FIN 13812570' 'BTIME 1796307269' 'FSTAB_CAMBIO 1796307000' \
+    'LV 2139095040 lvm /dev/dm-2' 'PV /dev/sda3 almalinux sda' 'PV /dev/sdc vgr06 sdc' 'PV /dev/sdd vgr06 sdd' \
+    'PV /dev/sdc vgr06 sdc' 'PV /dev/sdd vgr06 sdd' 'MONTA /dev/mapper/vgr06-lvdatos xfs /dev/dm-2' \
+    'FSTAB UUID=570fcaf8-24ec-42c5-a71c-741bb50e2ca6 /dev/dm-2' 'OPC defaults' 'ORIGEN /etc/fstab' 'CUANDO active 12401041' 'FS 2071986176' 'AG 14' \
+    'MARCA 616c6d6120723036206c766d0a 1796306996' 'CRECIO 1796307221' | sed "${1:-}"
+}
+info06="${bueno_info}
+SnapshotName-1=\"antes-r06\"
+SnapshotUUID-1=\"6\""
+caso06() { ARGUMENTOS_CASO="06 alumna" caso "$@"; }
+caso06 "R06 todo bien"                0 "Lección R06: todo en verde"      "${info06}" "$(adentro06)"
+caso06 "R06 con líneas de Windows"    0 "Lección R06: todo en verde"      "$(printf '%s\n' "${info06}" | sed 's/$/\r/')" "$(adentro06 's/$/\r/')"
+caso06 "R06 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(printf '%s\n' "${info06}" | sed '/^SnapshotName="limpia"/d')" "$(adentro06)"
+caso06 "R06 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info06}" ""
+caso06 "R06 contesta el guion de la R05" 1 "No pude entrar por SSH"       "${info06}" "$(adentro05)"
+caso06 "R06 antes-r06 en verde"       0 "Existe la instantánea «antes-r06»" "${info06}" "$(adentro06)"
+caso06 "R06 sin antes-r06"            1 "No existe la instantánea «antes-r06»" "${bueno_info}" "$(adentro06)"
+caso06 "R06 con antes-r06-2"          0 "Existe la instantánea «antes-r06-2»" "$(printf '%s\n' "${info06}" | sed 's/"antes-r06"/"antes-r06-2"/')" "$(adentro06)"
+caso06 "R06 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info06}" "$(adentro06)"
+caso06 "R06 modo de emergencia"       1 "El sistema dice «maintenance»"   "${info06}" "$(adentro06 's/^ESTADO .*/ESTADO maintenance/')"
+caso06 "R06 arranque sin terminar"    1 "no terminó de arrancar en 90 segundos" "${info06}" "$(adentro06 's/^ESTADO .*/ESTADO /')"
+caso06 "R06 arranque degradado: aviso" 0 "algún servicio falló"           "${info06}" "$(adentro06 's/^ESTADO .*/ESTADO degraded/')"
+caso06 "R06 LV en verde"              0 "El grupo vgr06 tiene el volumen lógico lvdatos, de 2040 MiB" "${info06}" "$(adentro06)"
+caso06 "R06 LV de 1536 MiB justos"    0 "de 1536 MiB, al menos 1536"      "${info06}" "$(adentro06 's/^LV [0-9]*/LV 1610612736/;s/^FS .*/FS 1543503872/')"
+caso06 "R06 sin el LV"                1 "No existe el volumen lógico lvdatos" "${info06}" "$(adentro06 's/^LV .*/LV - /')"
+caso06 "R06 LV que no es lvm"         1 "No existe el volumen lógico lvdatos" "${info06}" "$(adentro06 's/^LV \([0-9]*\) lvm/LV \1 part/')"
+caso06 "R06 LV sin extender"          1 "mide 800 MiB, menos de los 1536" "${info06}" "$(adentro06 's/^LV [0-9]*/LV 838860800/')"
+caso06 "R06 LV con tamaño ilegible"   1 "No pude leer el tamaño de /dev/vgr06/lvdatos" "${info06}" "$(adentro06 's/^LV [0-9]*/LV 2G/')"
+caso06 "R06 dos PV en verde"          0 "El grupo vgr06 tiene 2 volúmenes físicos, ninguno en el disco del sistema (sda): /dev/sdc /dev/sdd" "${info06}" "$(adentro06)"
+caso06 "R06 PV solo en udev (sin /sys)" 0 "tiene 2 volúmenes físicos"     "${info06}" "$(adentro06 '11,12d')"
+caso06 "R06 PV solo en /sys (udev borrado)" 0 "tiene 2 volúmenes físicos" "${info06}" "$(adentro06 '9,10d')"
+caso06 "R06 un solo PV"               1 "tiene un solo volumen físico, /dev/sdc" "${info06}" "$(adentro06 '/^PV \/dev\/sdd/d')"
+caso06 "R06 sin PV"                   1 "No encontré ningún volumen físico del grupo vgr06" "${info06}" "$(adentro06 '/vgr06 sd/d')"
+caso06 "R06 PV en el disco del sistema" 1 "que está en el disco del sistema (sda)" "${info06}" "$(adentro06 's/^PV \/dev\/sdd vgr06 sdd/PV \/dev\/sda4 vgr06 sda/')"
+caso06 "R06 montado en verde"         0 "/r06/datos tiene xfs y está montado desde /dev/mapper/vgr06-lvdatos" "${info06}" "$(adentro06)"
+caso06 "R06 nada montado"             1 "No hay nada montado en /r06/datos" "${info06}" "$(adentro06 's/^MONTA .*/MONTA - /')"
+caso06 "R06 ext4 en lugar de xfs"     1 "/r06/datos tiene «ext4», no xfs" "${info06}" "$(adentro06 's/^MONTA \([^ ]*\) xfs/MONTA \1 ext4/')"
+caso06 "R06 montado desde otro"       1 "que no es vgr06/lvdatos"         "${info06}" "$(adentro06 's/^MONTA .*/MONTA \/dev\/sdc1 xfs \/dev\/sdc1/')"
+caso06 "R06 fstab por UUID en verde"  0 "/etc/fstab monta /r06/datos con UUID=570fcaf8" "${info06}" "$(adentro06)"
+caso06 "R06 fstab por /dev/vgr06/lvdatos" 0 "monta /r06/datos con /dev/vgr06/lvdatos, que lleva" "${info06}" "$(adentro06 's/^FSTAB [^ ]*/FSTAB \/dev\/vgr06\/lvdatos/')"
+caso06 "R06 fstab por /dev/mapper"    0 "con /dev/mapper/vgr06-lvdatos, que lleva" "${info06}" "$(adentro06 's/^FSTAB [^ ]*/FSTAB \/dev\/mapper\/vgr06-lvdatos/')"
+caso06 "R06 fstab por /dev/dm-2"      1 "ese número cambia según el orden" "${info06}" "$(adentro06 's/^FSTAB [^ ]*/FSTAB \/dev\/dm-2/')"
+caso06 "R06 fstab por /dev/sdc"       1 "no por UUID= ni por el nombre del volumen lógico" "${info06}" "$(adentro06 's/^FSTAB [^ ]*/FSTAB \/dev\/sdc/')"
+caso06 "R06 fstab sin renglón"        1 "/etc/fstab no tiene un renglón para /r06/datos" "${info06}" "$(adentro06 's/^FSTAB .*/FSTAB - -/')"
+caso06 "R06 fstab con UUID de otro"   1 "pero eso no lleva a vgr06/lvdatos" "${info06}" "$(adentro06 's/^FSTAB .*/FSTAB UUID=570fcaf8-24ec-42c5-a71c-741bb50e2ca7 -/')"
+caso06 "R06 reinicio en verde"        0 "Reiniciaste después del último cambio a /etc/fstab" "${info06}" "$(adentro06)"
+caso06 "R06 fstab cambió sin reiniciar" 1 "falta reiniciar para comprobarlo" "${info06}" "$(adentro06 's/^FSTAB_CAMBIO .*/FSTAB_CAMBIO 1796307300/')"
+caso06 "R06 fecha de fstab ilegible"  1 "No pude leer la hora del arranque o la del cambio a /etc/fstab" "${info06}" "$(adentro06 's/^FSTAB_CAMBIO .*/FSTAB_CAMBIO /')"
+caso06 "R06 montado al arrancar en verde" 0 "/r06/datos está montado ahora, por la unidad que systemd armó desde /etc/fstab" "${info06}" "$(adentro06)"
+caso06 "R06 fstab con noauto"         1 "con la opción noauto: así no se monta al arrancar" "${info06}" "$(adentro06 's/^OPC .*/OPC defaults,noauto/')"
+caso06 "R06 fstab con noauto al inicio" 1 "con la opción noauto" "${info06}" "$(adentro06 's/^OPC .*/OPC noauto,nofail/')"
+caso06 "R06 opción parecida a noauto" 0 "monta /r06/datos con UUID=" "${info06}" "$(adentro06 's/^OPC .*/OPC defaults,x-noauto-no/')"
+caso06 "R06 unidad nativa, no de fstab" 1 "no sale de /etc/fstab, sino de «/etc/systemd/system/r06-datos.mount»" "${info06}" "$(adentro06 's/^ORIGEN .*/ORIGEN \/etc\/systemd\/system\/r06-datos.mount/')"
+caso06 "R06 unidad sin origen"        1 "sino de «ningún archivo»" "${info06}" "$(adentro06 's/^ORIGEN .*/ORIGEN /')"
+caso06 "R06 montado a mano"           1 "/r06/datos se montó después de terminar el arranque" "${info06}" "$(adentro06 's/^CUANDO .*/CUANDO active 99999999/')"
+caso06 "R06 arranque sin terminar"     1 "El sistema todavía no termina de arrancar, así que no puedo saber si /r06/datos" "${info06}" "$(adentro06 's/^FIN .*/FIN 0/')"
+caso06 "R06 desmontado (hora vieja)"  1 "/r06/datos no está montado ahora" "${info06}" "$(adentro06 's/^CUANDO .*/CUANDO inactive 12401041/')"
+caso06 "R06 sin hora de montaje"      1 "No pude leer cuándo se montó /r06/datos" "${info06}" "$(adentro06 's/^CUANDO .*/CUANDO inactive 0/')"
+caso06 "R06 XFS creció en verde"      0 "El sistema de archivos ocupa el volumen lógico: mide 1976 MiB y tiene 14 grupos" "${info06}" "$(adentro06)"
+caso06 "R06 creció el LV y no el XFS" 1 "creció el LV y el XFS no"        "${info06}" "$(adentro06 's/^FS .*/FS 536870912/')"
+caso06 "R06 XFS formateado ya grande" 1 "como uno recién creado"          "${info06}" "$(adentro06 's/^AG .*/AG 4/')"
+caso06 "R06 agcount ilegible"         1 "No pude leer en cuántos grupos está el XFS" "${info06}" "$(adentro06 's/^AG .*/AG /')"
+caso06 "R06 tamaño del XFS ilegible"  1 "No pude comparar el tamaño del sistema de archivos" "${info06}" "$(adentro06 's/^FS .*/FS /')"
+caso06 "R06 marca en verde"           0 "/r06/datos/marca.txt dice «alma r06 lvm» y es de antes del reinicio" "${info06}" "$(adentro06)"
+caso06 "R06 sin marca"                1 "No encontré /r06/datos/marca.txt" "${info06}" "$(adentro06 's/^MARCA .*/MARCA falta/')"
+caso06 "R06 marca con otro texto"     1 "no dice exactamente «alma r06 lvm»" "${info06}" "$(adentro06 's/^MARCA [0-9a-f]* /MARCA 616c6d610a /')"
+caso06 "R06 marca tocada hoy"         1 "cambió después del arranque de hoy" "${info06}" "$(adentro06 's/^MARCA \([0-9a-f]*\) .*/MARCA \1 1796307300/')"
+caso06 "R06 marca con fecha ilegible" 1 "No pude comparar la fecha de /r06/datos/marca.txt" "${info06}" "$(adentro06 's/^MARCA \([0-9a-f]*\) .*/MARCA \1 x/')"
+caso06 "R06 marca antes de extender en verde" 0 "Tu marca es de antes de la primera vez que extendiste" "${info06}" "$(adentro06)"
+caso06 "R06 marca de después de extender" 1 "Tu marca cambió después de la primera vez que extendiste" "${info06}" "$(adentro06 's/^CRECIO .*/CRECIO 1796306990/')"
+caso06 "R06 sin extensión en el journal: aviso" 0 "No encontré en el journal cuándo extendiste" "${info06}" "$(adentro06 's/^CRECIO .*/CRECIO /')"
+ARGUMENTOS_CASO="06 -l" \
+caso "R06 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info06}" "$(adentro06)"
+ARGUMENTOS_CASO="06" \
+caso "R06 sin usuario"           2 "Uso: bash verifica 06 tu-usuario"       "${bueno_info}" "$(adentro06)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -501,5 +581,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 304 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 361 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))
