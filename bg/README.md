@@ -38,6 +38,7 @@
 
 - [00 · Твоят сървър Red Hat](00-tu-servidor-red-hat.md)
 - [01 · Основното, по начина на Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md): името не е файлът; връзки, `tar` и документацията на сървъра
+- [02 · Стартиране, изключване и влизане без парола](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, параметър на GRUB, който остава, и възстановяване на root с `rd.break`
 
 ## Лиценз
 

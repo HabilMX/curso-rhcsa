@@ -37,6 +37,7 @@ Publicadas até hoje:
 
 - [00 · Seu servidor Red Hat](00-tu-servidor-red-hat.md)
 - [01 · O essencial, do jeito Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md): um nome não é o arquivo; links, `tar` e a documentação do servidor
+- [02 · Iniciar, desligar e entrar sem senha](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, um parâmetro do GRUB que fica e recuperar o root com `rd.break`
 
 ## Licença
 

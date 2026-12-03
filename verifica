@@ -4,17 +4,28 @@
 #
 #   bash verifica 00 tu-usuario     (lección R00)
 #   bash verifica 01 tu-usuario     (lección R01)
+#   bash verifica 02 tu-usuario     (lección R02)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
-# computadora ni en la máquina virtual (entrar por SSH sí queda en las bitácoras del
-# servidor, como cualquier entrada). Para mirar adentro entra una vez por SSH (te pide tu
-# contraseña) y lee, sin sudo.
+# computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
+# cada entrada por SSH, y en la R02 también el su de root, deja un evento de autenticación
+# en las bitácoras del servidor, como cualquier entrada (y uno de falla si la contraseña va
+# mal). Para mirar adentro entra por SSH (te pide tu contraseña) y lee, sin sudo;
+# la R02 entra una segunda vez para probar su.
 #   R00: qué sistema es, el nombre del equipo, el idioma, si SELinux está en enforcing,
 #        si tu usuario está en el grupo wheel y si existe ~/prueba.txt.
 #   R01: si están tar, bzip2 e info, y lo que dejaste en ~/r01: los enlaces duros y
 #        simbólicos, los permisos, el experimento de borrar el original, los dos paquetes
 #        .tar.bz2 y .tar.gz, lo que desempacaste y la respuesta que buscaste en
 #        /usr/share/doc. Los paquetes se leen sin desempacarlos en disco.
+#   R02: la instantánea antes-r02, el target de arranque y el activo, si el sistema
+#        terminó de arrancar, el parámetro «quiet» en /etc/kernel/cmdline y en el arranque
+#        de hoy (y que hoy se arrancó después del último cambio a ese archivo), que no quedó
+#        ningún parámetro de emergencia en esas dos líneas, SELinux en enforcing ahora y en
+#        /etc/selinux/config, la etiqueta de /etc/shadow, que ya no espera un reetiquetado,
+#        y que la contraseña NUEVA de root entra con su. Para eso entra una segunda vez por SSH y corre su: la contraseña de
+#        root la escribes tú, la lee su y el verifica no la ve ni la guarda; solo mira si su
+#        terminó bien.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -165,13 +176,23 @@ entrar() {
   si "Entraste por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1)"
 }
 
+# El usuario entra a ssh: debe tener forma de nombre de usuario. Se rechaza vacío, que
+# empiece con guion (ssh lo leería como una opción) o que traiga otros caracteres que
+# letras, números, punto, guion y guion bajo.
+revisar_usuario() {
+  local leccion="$1" usuario="$2" ejemplo="$3"
+  case "${usuario}" in
+    '') echo "Uso: bash verifica ${leccion} tu-usuario   (${ejemplo})"; exit 2 ;;
+    -*|*[!A-Za-z0-9._-]*)
+      echo "El usuario «${usuario}» no tiene forma de nombre de usuario: usa letras, números, punto, guion o guion bajo, sin empezar con guion (${ejemplo})"
+      exit 2 ;;
+  esac
+}
+
 verifica_00() {
   local usuario="${1:-}" version nombre idioma selinux grupos
 
-  if [ -z "${usuario}" ]; then
-    echo "Uso: bash verifica 00 tu-usuario   (el usuario que creaste en el paso 3, por ejemplo alumna)"
-    exit 2
-  fi
+  revisar_usuario 00 "${usuario}" "el usuario que creaste en el paso 3, por ejemplo alumna"
   revisar_maquina || return
 
   # Se pide el idioma con «localectl status»: lo que ve una sesión nueva sale de ahí.
@@ -231,13 +252,7 @@ verifica_01() {
   # «alma 1⏎alma 2⏎» y «alma 3⏎» en hexadecimal, como los escribe vi o echo
   local notas_hex="616c6d6120310a616c6d6120320a" exp_hex="616c6d6120330a"
 
-  if [ -z "${usuario}" ]; then
-    echo "Uso: bash verifica 01 tu-usuario   (el mismo usuario de la R00, por ejemplo alumna)"
-    exit 2
-  fi
-  case "${usuario}" in
-    [a-z_]*[!a-z0-9_-]*|[!a-z_]*) echo "«${usuario}» no parece un usuario de Linux: minúsculas, números, - y _"; exit 2 ;;
-  esac
+  revisar_usuario 01 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
   revisar_maquina || return
 
   # Cada «ficha» es: tipo (archivo, enlace o falta), dispositivo:inodo (el inodo solo es único
@@ -425,10 +440,148 @@ verifica_01() {
   fi
 }
 
+# R02 — lo que la lección deja en el arranque. Todo se lee sin sudo: el target con systemctl
+# (si el servidor apenas arrancó, primero espera hasta 90 segundos a que termine de arrancar:
+# SSH contesta antes de que llegue a multi-user.target; medido el 3-dic-2026),
+# la línea del kernel de HOY en /proc/cmdline, la de /etc/kernel/cmdline (grubby la
+# actualizó en la prueba), la hora del arranque en /proc/stat, SELinux ahora y en
+# /etc/selinux/config, y la etiqueta de /etc/shadow. Las entradas del menú, en
+# /boot/loader/entries, NO se leen: sin sudo dan «Permission denied» (carpeta 700 de root,
+# medido el 3-dic-2026). Esas las revisas tú con sudo grubby --info=ALL (paso 6).
+# Al final entra otra vez, con terminal (-t), y su te pide la contraseña nueva de root: el
+# verifica solo mira cómo terminó (0 si su te dejó ser root; 255 si ssh no pudo entrar).
+verifica_02() {
+  local usuario="${1:-}" hoy guardada arranque cambio raro rc_root foto
+
+  revisar_usuario 02 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  if [ "${usuario}" = "root" ]; then
+    echo "Usa tu usuario normal (el de la R00, por ejemplo alumna), no root: la prueba de su necesita que entres sin ser root"
+    exit 2
+  fi
+  revisar_maquina || return
+
+  # La foto de antes de la lección (Antes de empezar). Si ya existía, la lección pide tomar
+  # otra con un nombre que empiece igual, como antes-r02-2.
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r02' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r02» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r02"
+  fi
+
+  entrar "${usuario}" R02 \
+    'echo "R02 entré"
+     echo "DEFAULT $(systemctl get-default 2>/dev/null)"
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "MULTI $(systemctl is-active multi-user.target 2>/dev/null)"
+     echo "GRAFICO $(systemctl is-active graphical.target 2>/dev/null)"
+     echo "HOY $(cat /proc/cmdline 2>/dev/null)"
+     echo "GUARDADA $(cat /etc/kernel/cmdline 2>/dev/null)"
+     echo "ARRANQUE $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "CAMBIO $(stat -c %Y /etc/kernel/cmdline 2>/dev/null)"
+     echo "SELINUX $(getenforce 2>/dev/null)"
+     echo "CONFIG $(sed -n "s/^SELINUX=//p" /etc/selinux/config 2>/dev/null | head -n 1)"
+     echo "SHADOW $(stat -c %C /etc/shadow 2>/dev/null)"
+     if [ -e /.autorelabel ]; then echo "RELABEL pendiente"; else echo "RELABEL no"; fi' || return
+
+  # --- R2.1 · El target -------------------------------------------------------------
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero algún servicio falló (medí: systemctl is-system-running, «degraded»). No es parte de la lección; míralo con: systemctl --failed" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running). Si dice maintenance, estás en rescue o emergency: paso 5, sudo systemctl isolate multi-user.target, o reinicia" ;;
+  esac
+  if [ "$(renglon DEFAULT)" = "multi-user.target" ]; then
+    si "El target de arranque es multi-user.target (medí: systemctl get-default)"
+  else
+    no "El target de arranque es «$(renglon DEFAULT)», no multi-user.target (medí: systemctl get-default). Paso 2: sudo systemctl set-default multi-user.target"
+  fi
+  if [ "$(renglon GRAFICO)" = "active" ]; then
+    no "graphical.target está activo (medí: systemctl is-active): el servidor quedó en otro target. Paso 5: sudo systemctl isolate multi-user.target, o reinicia"
+  elif [ "$(renglon MULTI)" = "active" ]; then
+    si "multi-user.target está activo y graphical.target no: el servidor está en su target normal (medí: systemctl is-active)"
+  else
+    no "multi-user.target dice «$(renglon MULTI)», no active (medí: systemctl is-active). Paso 5: sudo systemctl isolate multi-user.target, o reinicia"
+  fi
+
+  # --- R2.1 · El parámetro que sobrevive al reinicio ---------------------------------
+  hoy=" $(renglon HOY) "
+  guardada=" $(renglon GUARDADA) "
+  case "${guardada}" in
+    *" quiet "*) si "«quiet» está en /etc/kernel/cmdline (medí: ese archivo; las entradas de /boot/loader/entries no las puedo leer sin sudo, revísalas con sudo grubby --info=ALL)" ;;
+    *) no "«quiet» no está guardado (medí: /etc/kernel/cmdline). Paso 6: sudo grubby --update-kernel=ALL --args=quiet" ;;
+  esac
+  case "${hoy}" in
+    *" quiet "*) si "El arranque de hoy usó «quiet» (medí: /proc/cmdline)" ;;
+    *) no "El arranque de hoy no trae «quiet» (medí: /proc/cmdline). Paso 6: guárdalo con grubby y reinicia con sudo systemctl reboot" ;;
+  esac
+  arranque=$(renglon ARRANQUE); cambio=$(renglon CAMBIO)
+  case "${arranque}:${cambio}" in
+    :*|*:|*[!0-9:]*) no "No pude leer la hora del arranque o la del cambio (medí: btime en /proc/stat y stat de /etc/kernel/cmdline, «${arranque}» y «${cambio}»)" ;;
+    *) if [ "${arranque}" -gt "${cambio}" ]; then
+         si "El arranque de hoy es posterior al último cambio a /etc/kernel/cmdline (medí: btime en /proc/stat contra la fecha de ese archivo)"
+       else
+         no "/etc/kernel/cmdline cambió después del arranque de hoy: falta reiniciar para comprobarlo (medí: btime en /proc/stat contra la fecha de ese archivo). Paso 6: sudo systemctl reboot"
+       fi ;;
+  esac
+  raro=""
+  # Se buscan también las formas largas (rd.systemd.unit=, systemd.setenv=SYSTEMD_SULOGIN_FORCE=)
+  # y las palabras sueltas que kernel-command-line(7) acepta para llegar a rescue o emergency.
+  for p in rd.break rd.emergency systemd.unit= rd.systemd.unit= SYSTEMD_SULOGIN_FORCE= enforcing=0 selinux=0 init=; do
+    case "${hoy}${guardada}" in *" ${p}"*|*"=${p}"*) raro="${raro} ${p%=}" ;; esac
+  done
+  for p in rescue emergency single s S 1; do
+    case "${hoy}${guardada}" in *" ${p} "*) raro="${raro} ${p}" ;; esac
+  done
+  if [ -z "${raro}" ]; then
+    si "Ni el arranque de hoy ni el guardado llevan parámetros de emergencia (medí: /proc/cmdline y /etc/kernel/cmdline; busqué rd.break, rd.emergency, systemd.unit=, rd.systemd.unit=, SYSTEMD_SULOGIN_FORCE=, enforcing=0, selinux=0, init=, rescue, emergency, single, s y 1)"
+  else
+    no "Quedó un parámetro de emergencia:${raro} (medí: /proc/cmdline y /etc/kernel/cmdline). Si está guardado, quítalo con sudo grubby --update-kernel=ALL --remove-args=NOMBRE (el nombre, sin =); luego reinicia normal (pasos 3, 4 y 5)"
+  fi
+
+  # --- R2.2 · SELinux y la contraseña de root -----------------------------------------
+  if [ "$(renglon SELINUX)" = "Enforcing" ]; then
+    si "SELinux sigue en Enforcing (medí: getenforce)"
+  else
+    no "SELinux dice «$(renglon SELINUX)», no Enforcing (medí: getenforce). Paso 4: quita enforcing=0 o selinux=0 si los agregaste y reinicia"
+  fi
+  if [ "$(renglon CONFIG)" = "enforcing" ]; then
+    si "SELinux queda en enforcing también para los próximos arranques (medí: SELINUX= en /etc/selinux/config)"
+  else
+    no "/etc/selinux/config dice SELINUX=«$(renglon CONFIG)», no enforcing (medí: ese archivo): en el próximo arranque SELinux no quedaría en Enforcing. Regrésalo a SELINUX=enforcing con sudo y reinicia"
+  fi
+  case "$(renglon SHADOW)" in
+    *:shadow_t:*) si "/etc/shadow tiene su etiqueta de SELinux, shadow_t (medí: stat -c %C)" ;;
+    *) no "/etc/shadow tiene la etiqueta «$(renglon SHADOW)», no shadow_t (medí: stat -c %C). Paso 4: faltó el reetiquetado; por SSH, sudo touch /.autorelabel y sudo systemctl reboot (mira «¿No te corre?» del paso 4)" ;;
+  esac
+  if [ "$(renglon RELABEL)" = "no" ]; then
+    si "Ya no hay un reetiquetado pendiente (medí: que /.autorelabel no exista)"
+  else
+    no "/.autorelabel sigue ahí: el reetiquetado no ha corrido (medí: que exista). Reinicia con sudo systemctl reboot y espera"
+  fi
+  # La contraseña de root: una segunda entrada, con terminal para que su te la pida. Lo que
+  # escribes no pasa por el verifica; solo se lee cómo terminó ssh, que es como terminó su.
+  echo
+  echo "Ahora entro otra vez, solo para probar la contraseña de root con su."
+  echo "Te pide la de ${usuario} y luego la NUEVA de root (no se ve mientras la escribes):"
+  ssh -t -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -p "${PUERTO}" "${usuario}@127.0.0.1" \
+    'su - root -c "test \$(id -u) -eq 0"'
+  rc_root=$?
+  echo
+  if [ "${rc_root}" -eq 0 ]; then
+    si "Pude cambiar a root con la contraseña que escribiste (medí: ssh -t y su - root, que terminó en 0)"
+  elif [ "${rc_root}" -eq 255 ]; then
+    no "No pude entrar por SSH para probar su (medí: ssh -t terminó en 255). Revisa la contraseña de ${usuario} y vuelve a correr el verifica"
+  else
+    no "su no terminó bien; revisa la contraseña (medí: su - root terminó en ${rc_root}, no en 0). Si no la recuerdas, repite el paso 4"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario   o   bash verifica 01 tu-usuario"; exit 2 ;;
+  02) leccion=02; siguiente=03; shift; verifica_02 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario o bash verifica 02 tu-usuario"; exit 2 ;;
 esac
 
 echo

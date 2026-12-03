@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 y 01 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00, 01 y 02 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -32,9 +32,12 @@ if [ "\${1:-}" = "--version" ]; then cat "${tmp}/version" 2>/dev/null || echo 7.
 [ -f "${tmp}/info" ] || exit 1
 cat "${tmp}/info"
 EOF
-# El ssh de mentira contesta lo que diga ${tmp}/adentro (o falla si no existe).
+# El ssh de mentira contesta lo que diga ${tmp}/adentro (o falla si no existe). Si lo que
+# se pide es la prueba de su de la R02, no contesta nada y termina como diga ${tmp}/rc_root
+# (0 si no existe): así se prueba la contraseña de root sin una máquina de verdad.
 cat > "${tmp}/bin/ssh" <<EOF
 #!/usr/bin/env bash
+case "\$*" in *"su - root"*) exit "\$(cat "${tmp}/rc_root" 2>/dev/null || echo 0)" ;; esac
 [ -f "${tmp}/adentro" ] || exit 255
 cat "${tmp}/adentro"
 EOF
@@ -76,6 +79,21 @@ adentro01() {  # adentro01 [sed sobre la salida buena]
     'DES_SIMB enlace 64768:428314 1 777' 'DES_SIMB_DESTINO notas.txt' 'DES_SIMB_LLEGA /home/alumna/r01/desempacado/notas.txt' \
     'RESPUESTA 1.0.8' 'RESP_BYTES 312e302e380a' 'DOC_BZIP2 1.0.8' | sed "${1:-}"
 }
+
+# Lo que contesta la máquina virtual de la R02 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba (la línea del kernel y las horas son de esa corrida).
+adentro02() {  # adentro02 [sed sobre la salida buena]
+  printf '%s\n' 'R02 entré' 'DEFAULT multi-user.target' 'ESTADO running' 'MULTI active' 'GRAFICO inactive' \
+    'HOY BOOT_IMAGE=(hd0,gpt2)/vmlinuz-6.12.0-264.16.1.el10_3.aarch64 root=/dev/mapper/almalinux-root ro crashkernel=2G-4G:256M,4G-64G:320M,64G-:576M rd.lvm.lv=almalinux/root rd.lvm.lv=almalinux/swap quiet' \
+    'GUARDADA root=/dev/mapper/almalinux-root ro crashkernel=2G-4G:256M,4G-64G:320M,64G-:576M rd.lvm.lv=almalinux/root rd.lvm.lv=almalinux/swap quiet' \
+    'ARRANQUE 1796281270' 'CAMBIO 1796281251' 'SELINUX Enforcing' 'CONFIG enforcing' \
+    'SHADOW system_u:object_r:shadow_t:s0' 'RELABEL no' | sed "${1:-}"
+}
+# La R02 pide además la foto antes-r02, tomada después de limpia (por eso lleva el -1).
+info02="${bueno_info}
+SnapshotName-1=\"antes-r02\"
+SnapshotUUID-1=\"2\""
+cambia02() { printf '%s\n' "${info02}" | sed "$1"; }
 
 fallas=0; casos=0
 caso() {  # caso «nombre» rc-esperado «texto que debe aparecer» info adentro
@@ -172,7 +190,7 @@ caso01 "R01 sin la documentación de bzip2" 1 "No pude leer la versión"   "${bu
 caso01 "R01 sin la carpeta experimento" 1 "No encontré la carpeta ~/r01/experimento" "${bueno_info}" "$(adentro01 's/^EXP_DIR .*/EXP_DIR no/')"
 caso01 "R01 original.txt es carpeta"  1 "experimento/original.txt sigue ahí" "${bueno_info}" "$(adentro01 's/^EXP_ORIG .*/EXP_ORIG otro/')"
 caso01 "R01 sin notas.txt no inventa permisos" 1 "No pude medir los nombres ni los permisos" "${bueno_info}" "$(adentro01 's/^NOTAS .*/NOTAS falta/')"
-ARGUMENTOS_CASO="01 alu;mna" caso "R01 usuario inválido"          2 "no parece un usuario de Linux"   "${bueno_info}" "$(adentro01)"
+ARGUMENTOS_CASO="01 alu;mna" caso "R01 usuario inválido"          2 "no tiene forma de nombre de usuario"   "${bueno_info}" "$(adentro01)"
 caso01 "R01 notas.txt con espacio al final" 1 "no tiene exactamente"     "${bueno_info}" "$(adentro01 's/^NOTAS_BYTES .*/NOTAS_BYTES 616c6d61203120200a616c6d6120320a/')"
 caso01 "R01 duro en otro disco con el mismo inodo" 1 "no es un enlace duro de notas.txt" "${bueno_info}" "$(adentro01 's/^DURO archivo 64768:/DURO archivo 2049:/')"
 caso01 "R01 .tar.bz2 cortado"         1 "o tar no lo pudo leer completo"  "${bueno_info}" "$(adentro01 's/^BZ2_RC .*/BZ2_RC 2/')"
@@ -185,12 +203,77 @@ caso01 "R01 respuesta con espacios"   1 "no dice solo la versión"          "${b
 caso01 "R01 respuesta con otro renglón" 1 "no dice solo la versión"        "${bueno_info}" "$(adentro01 's/^RESP_BYTES .*/RESP_BYTES 312e302e380a6f74726f0a/')"
 ARGUMENTOS_CASO="01" \
 caso "R01 sin usuario"           2 "Uso: bash verifica 01 tu-usuario"       "${bueno_info}" "$(adentro01)"
+# --- R02: un verde y, por cada comprobación, al menos un rojo ----------------------
+caso02() { ARGUMENTOS_CASO="02 alumna" caso "$@"; }
+caso02 "R02 todo bien"                0 "Lección R02: todo en verde"      "${info02}" "$(adentro02)"
+caso02 "R02 con líneas de Windows"    0 "Lección R02: todo en verde"      "$(printf '%s\n' "${info02}" | sed 's/$/\r/')" "$(adentro02 's/$/\r/')"
+caso02 "R02 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia '/^Snapshot/d;/^CurrentSnapshot/d')" "$(adentro02)"
+caso02 "R02 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info02}" ""
+caso02 "R02 contesta el guion de la R01" 1 "No pude entrar por SSH"       "${info02}" "$(adentro01)"
+caso02 "R02 arranca en graphical"     1 "no multi-user.target"            "${info02}" "$(adentro02 's/^DEFAULT .*/DEFAULT graphical.target/')"
+caso02 "R02 se quedó en rescue"       1 "multi-user.target dice «inactive»" "${info02}" "$(adentro02 's/^MULTI .*/MULTI inactive/')"
+caso02 "R02 quiet sin guardar"        1 "«quiet» no está guardado"         "${info02}" "$(adentro02 's/^\(GUARDADA .*\) quiet$/\1/')"
+caso02 "R02 quiet guardado sin reiniciar" 1 "El arranque de hoy no trae «quiet»" "${info02}" "$(adentro02 's/^\(HOY .*\) quiet$/\1/')"
+caso02 "R02 quietud no es quiet"      1 "«quiet» no está guardado"         "${info02}" "$(adentro02 's/^\(GUARDADA .*\) quiet$/\1 quietud/')"
+caso02 "R02 cambio después del arranque" 1 "falta reiniciar para comprobarlo" "${info02}" "$(adentro02 's/^CAMBIO .*/CAMBIO 1796281299/')"
+caso02 "R02 sin hora de arranque"     1 "No pude leer la hora del arranque" "${info02}" "$(adentro02 's/^ARRANQUE .*/ARRANQUE /')"
+caso02 "R02 sin fecha del cambio"     1 "No pude leer la hora del arranque" "${info02}" "$(adentro02 's/^CAMBIO .*/CAMBIO /')"
+caso02 "R02 hoy arrancó con rd.break" 1 "Quedó un parámetro de emergencia: rd.break" "${info02}" "$(adentro02 's/^\(HOY .*\)$/\1 rd.break/')"
+caso02 "R02 rescue guardado con grubby" 1 "Quedó un parámetro de emergencia: systemd.unit (" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 systemd.unit=rescue.target/')"
+caso02 "R02 hoy arrancó con enforcing=0" 1 "enforcing=0"                  "${info02}" "$(adentro02 's/^\(HOY .*\)$/\1 enforcing=0/')"
+caso02 "R02 guardado con SYSTEMD_SULOGIN_FORCE" 1 "Quedó un parámetro de emergencia: SYSTEMD_SULOGIN_FORCE (" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 SYSTEMD_SULOGIN_FORCE=1/')"
+caso02 "R02 hoy arrancó con init=" 1 "Quedó un parámetro de emergencia: init (" "${info02}" "$(adentro02 's/^\(HOY .*\)$/\1 init=\/bin\/bash/')"
+caso02 "R02 quiet sin guardar manda al paso 6" 1 "Paso 6: sudo grubby" "${info02}" "$(adentro02 's/^\(GUARDADA .*\) quiet$/\1/')"
+caso02 "R02 SELinux permisivo"        1 "no Enforcing"                    "${info02}" "$(adentro02 's/^SELINUX .*/SELINUX Permissive/')"
+caso02 "R02 shadow sin etiqueta"      1 "no shadow_t"                     "${info02}" "$(adentro02 's/^SHADOW .*/SHADOW ?/')"
+caso02 "R02 shadow con otra etiqueta" 1 "no shadow_t"                     "${info02}" "$(adentro02 's/^SHADOW .*/SHADOW system_u:object_r:unlabeled_t:s0/')"
+caso02 "R02 reetiquetado pendiente"   1 "/.autorelabel sigue ahí"          "${info02}" "$(adentro02 's/^RELABEL .*/RELABEL pendiente/')"
+echo 1 > "${tmp}/rc_root"
+caso02 "R02 contraseña de root mala"  1 "su no terminó bien; revisa la contraseña"            "${info02}" "$(adentro02)"
+echo 255 > "${tmp}/rc_root"
+caso02 "R02 la segunda entrada falla" 1 "No pude entrar por SSH para probar su" "${info02}" "$(adentro02)"
+rm -f "${tmp}/rc_root"
+caso02 "R02 su en verde"              0 "Pude cambiar a root con la contraseña que escribiste" "${info02}" "$(adentro02)"
+caso02 "R02 hoy arrancó con rd.break=pre-pivot" 1 "Quedó un parámetro de emergencia: rd.break" "${info02}" "$(adentro02 's/^\(HOY .*\)$/\1 rd.break=pre-pivot/')"
+caso02 "R02 selinux=0 guardado con grubby" 1 "Quedó un parámetro de emergencia: selinux=0" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 selinux=0/')"
+caso02 "R02 config en verde"          0 "SELinux queda en enforcing también para los próximos arranques" "${info02}" "$(adentro02)"
+caso02 "R02 aislado en graphical"     1 "graphical.target está activo" "${info02}" "$(adentro02 's/^GRAFICO .*/GRAFICO active/')"
+caso02 "R02 graphical inactivo en verde" 0 "multi-user.target está activo y graphical.target no" "${info02}" "$(adentro02)"
+caso02 "R02 forma larga con systemd.setenv" 1 "Quedó un parámetro de emergencia: SYSTEMD_SULOGIN_FORCE (" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 systemd.setenv=SYSTEMD_SULOGIN_FORCE=1/')"
+caso02 "R02 rd.systemd.unit guardado" 1 "Quedó un parámetro de emergencia: rd.systemd.unit (" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 rd.systemd.unit=emergency.target/')"
+caso02 "R02 palabra single guardada"  1 "Quedó un parámetro de emergencia: single (" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 single/')"
+caso02 "R02 la pista quita sin =" 1 "--remove-args=NOMBRE (el nombre, sin =)" "${info02}" "$(adentro02 's/^\(GUARDADA .*\)$/\1 systemd.unit=rescue.target/')"
+ARGUMENTOS_CASO="02 root" caso "R02 con root no corre" 2 "Usa tu usuario normal" "${info02}" "$(adentro02)"
+caso02 "R02 config en permissive"     1 "/etc/selinux/config dice SELINUX=«permissive»" "${info02}" "$(adentro02 's/^CONFIG .*/CONFIG permissive/')"
+caso02 "R02 config en disabled"       1 "/etc/selinux/config dice SELINUX=«disabled»" "${info02}" "$(adentro02 's/^CONFIG .*/CONFIG disabled/')"
+caso02 "R02 config ilegible"          1 "/etc/selinux/config dice SELINUX=«»" "${info02}" "$(adentro02 's/^CONFIG .*/CONFIG /')"
+caso02 "R02 dice qué no lee"          0 "no las puedo leer sin sudo, revísalas con sudo grubby --info=ALL" "${info02}" "$(adentro02)"
+caso02 "R02 btime solo habla del archivo" 0 "posterior al último cambio a /etc/kernel/cmdline" "${info02}" "$(adentro02)"
+caso02 "R02 btime en rojo habla del archivo" 1 "/etc/kernel/cmdline cambió después del arranque de hoy" "${info02}" "$(adentro02 's/^CAMBIO .*/CAMBIO 1796281299/')"
+caso02 "R02 arranque terminado"       0 "El sistema terminó de arrancar sin fallas" "${info02}" "$(adentro02)"
+caso02 "R02 degradado: aviso, no rojo" 0 "systemctl --failed"             "${info02}" "$(adentro02 's/^ESTADO .*/ESTADO degraded/')"
+caso02 "R02 no terminó de arrancar"   1 "no terminó de arrancar en 90 segundos" "${info02}" "$(adentro02 's/^ESTADO .*/ESTADO /')"
+caso02 "R02 en mantenimiento"         1 "El sistema dice «maintenance», no running" "${info02}" "$(adentro02 's/^ESTADO .*/ESTADO maintenance/')"
+caso02 "R02 sin antes-r02"            1 "No existe la instantánea «antes-r02»" "${bueno_info}" "$(adentro02)"
+caso02 "R02 con antes-r02-2"          0 "Existe la instantánea «antes-r02-2»" "$(cambia02 's/"antes-r02"/"antes-r02-2"/')" "$(adentro02)"
+ARGUMENTOS_CASO="02 -oProxyCommand=x" \
+caso "R02 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info02}" "$(adentro02)"
+ARGUMENTOS_CASO="02 alumna;id" \
+caso "R02 usuario con punto y coma"  2 "no tiene forma de nombre de usuario" "${info02}" "$(adentro02)"
+ARGUMENTOS_CASO="01 -l" \
+caso "R01 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${bueno_info}" "$(adentro01)"
+ARGUMENTOS_CASO="00 -l" \
+caso "R00 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${bueno_info}" "$(adentro)"
+ARGUMENTOS_CASO="02 ana.lopez" \
+caso "R02 usuario con punto entra"   0 "Lección R02: todo en verde"      "${info02}" "$(adentro02)"
+ARGUMENTOS_CASO="02" \
+caso "R02 sin usuario"           2 "Uso: bash verifica 02 tu-usuario"       "${bueno_info}" "$(adentro02)"
 ARGUMENTOS_CASO="99 alumna" \
-caso "lección que no existe"     2 "bash verifica 01 tu-usuario"       "${bueno_info}" "$(adentro)"
+caso "lección que no existe"     2 "bash verifica 02 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
 caso "puerto de prueba no numérico" 2 "no es un número"                     "${bueno_info}" "$(adentro)"
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 67 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 114 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

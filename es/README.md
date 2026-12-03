@@ -34,10 +34,9 @@ Se hacen en orden: cada una parte de lo que dejó la anterior. Empieza por la
 [00 · Tu servidor Red Hat](00-tu-servidor-red-hat.md), que deja lista tu máquina virtual con AlmaLinux. Las demás se
 publican aquí conforme quedan probadas; el temario completo está en la página del curso.
 
-Publicadas hasta hoy:
-
 - [00 · Tu servidor Red Hat](00-tu-servidor-red-hat.md)
-- [01 · Lo esencial, a la manera de Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md): un nombre no es el archivo; enlaces, `tar` y la documentación del servidor
+- [01 · Lo esencial, a la manera de Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md)
+- [02 · Arrancar, apagar y entrar sin contraseña](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, un parámetro de GRUB que se queda y recuperar root con `rd.break`
 
 ## Licencia
 
