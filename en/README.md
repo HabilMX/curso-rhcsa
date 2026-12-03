@@ -40,6 +40,7 @@ Published so far:
 - [01 · The essentials, the Red Hat way](01-lo-esencial-a-la-manera-de-red-hat.md): a name is not the file; links, `tar` and the server's documentation
 - [02 · Booting, shutting down and getting in without a password](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, a GRUB parameter that stays and recovering root with `rd.break`
 - [03 · Processes, performance and logs that are not erased](03-procesos-rendimiento-y-bitacoras.md): finding, slowing down and ending a process, a tuned profile and a journal that survives the reboot
+- [04 · Software: dnf, rpm and Flatpak](04-software-dnf-rpm-y-flatpak.md): where each package comes from, a repository with its key, a local RPM and a Flatpak application
 
 ## License
 

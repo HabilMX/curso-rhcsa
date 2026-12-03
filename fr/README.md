@@ -41,6 +41,7 @@ Publiées à ce jour :
 - [01 · L'essentiel, à la manière de Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md) : un nom n'est pas le fichier ; liens, `tar` et la documentation du serveur
 - [02 · Démarrer, éteindre et entrer sans mot de passe](02-arrancar-apagar-y-entrar-sin-contrasena.md) : les cibles, un paramètre de GRUB qui reste et récupérer root avec `rd.break`
 - [03 · Processus, performances et journaux qui ne s'effacent pas](03-procesos-rendimiento-y-bitacoras.md) : trouver, freiner et terminer un processus, un profil de tuned et un journal qui survit au redémarrage
+- [04 · Logiciels : dnf, rpm et Flatpak](04-software-dnf-rpm-y-flatpak.md) : d'où vient chaque paquet, un dépôt avec sa clé, un RPM local et une application Flatpak
 
 ## Licence
 

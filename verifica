@@ -6,6 +6,7 @@
 #   bash verifica 01 tu-usuario     (lección R01)
 #   bash verifica 02 tu-usuario     (lección R02)
 #   bash verifica 03 tu-usuario     (lección R03)
+#   bash verifica 04 tu-usuario     (lección R04)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -33,6 +34,12 @@
 #        a mano y aplicado, y la bitácora persistente: la configuración, la carpeta en
 #        /var/log/journal, más de un arranque guardado y tu marca de un arranque anterior.
 #        Que de verdad terminaste el proceso no lo ve: lee las fotos que tomaste.
+#   R04: la instantánea antes-r04, el archivo /etc/yum.repos.d/epel-r04.repo con su
+#        dirección, enabled, gpgcheck y gpgkey, la llave de EPEL aceptada, htop instalado
+#        desde ese repositorio, tree instalado y quitado (el historial de dnf), el archivo
+#        de zip en ~/r04 y zip instalado desde ese archivo, Flatpak instalado, el remoto
+#        flathub del sistema con sus firmas, y micro instalado y quitado (el historial de
+#        flatpak). Que actualizaste un paquete no lo ve.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -732,12 +739,151 @@ verifica_03() {
   esac
 }
 
+# R04 — lo que la lección deja en los repositorios y en el software. Todo se lee sin sudo:
+# los archivos .repo son 644; dnf repoquery e history leen la base de datos de dnf sin
+# root, y con --disablerepo="*" no bajan nada de internet (medido el 3-dic-2026: 0.2 s);
+# flatpak remotes, list y history también corren con tu usuario (history lee el journal,
+# que tu usuario lee por estar en wheel). No ve si actualizaste un paquete: eso es casilla tuya.
+verifica_04() {
+  local usuario="${1:-}" url on gpg llave n_inst n_quit foto
+
+  revisar_usuario 04 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r04' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r04» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r04"
+  fi
+
+  # Cada valor del .repo se lee de la sección [epel-r04]: sin los espacios alrededor del «=» ni al final;
+  # si la llave se repite, vale el último renglón, como en dnf. LC_ALL=C: el idioma que mande SSH no cambia nada.
+  entrar "${usuario}" R04 \
+    'echo "R04 entré"
+     r=/etc/yum.repos.d/epel-r04.repo
+     export LC_ALL=C
+     clave() { sed -n "/^\[epel-r04\][[:space:]]*\$/,/^[[:space:]]*\[/p" "$r" 2>/dev/null | sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" | sed "s/[[:space:]]*\$//" | tail -n 1; }
+     if [ -r "$r" ]; then echo "REPO si"; else echo "REPO no"; fi
+     echo "SECCION $(grep -cE "^\[epel-r04\][[:space:]]*\$" "$r" 2>/dev/null)"
+     echo "URL $(clave baseurl)"
+     echo "ON $(clave enabled)"
+     echo "GPG $(clave gpgcheck)"
+     echo "LLAVE $(clave gpgkey)"
+     if rpm -q gpg-pubkey-e37ed158 >/dev/null 2>&1; then echo "EPEL_KEY si"; else echo "EPEL_KEY no"; fi
+     q() { dnf -q --disablerepo="*" repoquery --installed --qf "%{from_repo}\n" "$1" 2>/dev/null | grep -v "^$" | head -n 1; }
+     if rpm -q htop >/dev/null 2>&1; then echo "HTOP si $(q htop)"; else echo "HTOP no"; fi
+     if rpm -q tree >/dev/null 2>&1; then echo "TREE si"; else echo "TREE no"; fi
+     h=$(dnf -q --disablerepo="*" history list tree 2>/dev/null)
+     echo "TREE_HIST $(printf "%s\n" "$h" | grep -cE "\| (Install|([A-Z]{1,2}, )*I(, [A-Z]{1,2})*) +\|") $(printf "%s\n" "$h" | grep -cE "\| (Remove|Removed|Erase|([A-Z]{1,2}, )*E(, [A-Z]{1,2})*) +\|")"
+     z=0; for a in ~/r04/zip-*.rpm; do [ -f "$a" ] && z=$((z + 1)); done; echo "ZIP_ARCHIVO $z"
+     if rpm -q zip >/dev/null 2>&1; then echo "ZIP si $(q zip)"; else echo "ZIP no"; fi
+     n=$(rpm -q --qf "%{NEVRA}" zip 2>/dev/null); igual=no
+     for a in ~/r04/zip-*.rpm; do [ -f "$a" ] && [ "$(rpm -qp --qf "%{NEVRA}" "$a" 2>/dev/null)" = "$n" ] && igual=si; done
+     echo "ZIP_IGUAL $igual"
+     if rpm -q flatpak >/dev/null 2>&1; then echo "FLATPAK si"; else echo "FLATPAK no"; fi
+     echo "REMOTO $(flatpak --system remotes --columns=name,url 2>/dev/null | tr "\t" " " | grep "^flathub " | head -n 1)"
+     if flatpak --system remotes --columns=name,options 2>/dev/null | grep "^flathub[[:space:]]" | grep -q "no-gpg-verify"; then echo "SIN_FIRMA si"; else echo "SIN_FIRMA no"; fi
+     echo "MICRO $(flatpak --system list --app --columns=application 2>/dev/null | grep -cx io.github.zyedidia.micro)"
+     echo "RUNTIMES $(flatpak --system list --runtime --columns=application 2>/dev/null | grep -c .)"
+     f=$(flatpak history --system --columns=change,application 2>/dev/null | tr "\t" " ")
+     echo "MICRO_HIST $(printf "%s\n" "$f" | grep -cE "^deploy install io\.github\.zyedidia\.micro( |\$)") $(printf "%s\n" "$f" | grep -cE "^uninstall io\.github\.zyedidia\.micro( |\$)")"' || return
+
+  # --- R4.1 · El repositorio RPM ---------------------------------------------------------
+  url=$(renglon URL); on=$(renglon ON); gpg=$(renglon GPG); llave=$(renglon LLAVE)
+  if [ "$(renglon REPO)" != "si" ]; then
+    no "No encontré /etc/yum.repos.d/epel-r04.repo (medí: que exista y se pueda leer). Paso 3: sudo vi /etc/yum.repos.d/epel-r04.repo"
+  elif [ "$(renglon SECCION)" != "1" ]; then
+    no "/etc/yum.repos.d/epel-r04.repo no tiene una sección [epel-r04] (medí: los renglones que empiezan con [epel-r04], «$(renglon SECCION)»). Paso 3: el primer renglón es [epel-r04]"
+  else
+    si "Existe /etc/yum.repos.d/epel-r04.repo con su sección [epel-r04] (medí: ese archivo)"
+    case "${url}" in
+      'https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch/'|'https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch')
+        si "El repositorio apunta a EPEL 10 con la variable \$basearch (medí: baseurl, «${url}»)" ;;
+      *) no "baseurl dice «${url:-nada}», no la dirección de EPEL 10 de la lección (medí: baseurl en [epel-r04]). Paso 3: baseurl=https://dl.fedoraproject.org/pub/epel/10/Everything/\$basearch/" ;;
+    esac
+    if [ "${on}" = "1" ] && [ "${gpg}" = "1" ] && [ "${llave}" = "https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10" ]; then
+      si "El repositorio está encendido y revisa la firma con la llave de EPEL 10 (medí: enabled=1, gpgcheck=1 y gpgkey)"
+    else
+      no "El repositorio dice enabled=«${on}», gpgcheck=«${gpg}» y gpgkey=«${llave}»; la lección pide 1, 1 y la llave de EPEL 10 (medí: esos tres renglones en [epel-r04]). Paso 3"
+    fi
+    if [ "$(renglon EPEL_KEY)" = "si" ]; then
+      si "Tu servidor aceptó la llave de EPEL 10: la de identificador e37ed158, el final de su huella (medí: rpm -q gpg-pubkey-e37ed158)"
+    else
+      no "Tu servidor no tiene la llave de EPEL 10 (medí: rpm -q gpg-pubkey-e37ed158). Paso 3: al instalar htop, compara la huella y contesta s a la pregunta de la llave"
+    fi
+  fi
+  case "$(renglon HTOP)" in
+    "si epel-r04") si "htop está instalado y vino del repositorio epel-r04 (medí: rpm -q htop y dnf repoquery --installed, from_repo)" ;;
+    "no") no "htop no está instalado (medí: rpm -q htop). Paso 3: sudo dnf install htop" ;;
+    *) no "htop está instalado, pero dnf dice que vino de «$(renglon HTOP | sed 's/^si //')», no de epel-r04 (medí: dnf repoquery --installed, from_repo). Paso 3" ;;
+  esac
+  read -r n_inst n_quit <<< "$(renglon TREE_HIST)"
+  case "${n_inst:-x}:${n_quit:-x}" in
+    *[!0-9:]*|:*|*:) no "No pude leer el historial de dnf de tree (medí: dnf history list tree, «$(renglon TREE_HIST)»)" ;;
+    *) if [ "$(renglon TREE)" = "no" ] && [ "${n_inst}" -ge 1 ] && [ "${n_quit}" -ge 1 ]; then
+         si "tree se instaló y se quitó: hoy no está (medí: rpm -q tree, y dnf history list tree: instalaciones, ${n_inst}; eliminaciones, ${n_quit})"
+       elif [ "$(renglon TREE)" = "si" ]; then
+         no "tree sigue instalado (medí: rpm -q tree). Paso 2: sudo dnf remove tree"
+       else
+         no "No veo que tree se haya instalado y quitado (medí: dnf history list tree: instalaciones, ${n_inst}; eliminaciones, ${n_quit}). Paso 2: sudo dnf install tree y después sudo dnf remove tree"
+       fi ;;
+  esac
+
+  # --- R4.1 · Desde un archivo local --------------------------------------------------
+  case "$(renglon ZIP_ARCHIVO)" in
+    ''|0) no "No encontré el archivo zip-*.rpm en ~/r04 (medí: los archivos zip-*.rpm de ~/r04). Paso 4: cd ~/r04 y dnf download zip" ;;
+    *) si "El archivo del paquete zip está en ~/r04 (medí: los archivos zip-*.rpm de ~/r04)" ;;
+  esac
+  case "$(renglon ZIP)" in
+    "si @commandline") if [ "$(renglon ZIP_IGUAL)" = "si" ]; then
+                         si "zip está instalado desde un archivo local, con el mismo nombre, versión y arquitectura que el de ~/r04 (medí: dnf repoquery --installed, from_repo «@commandline», y nombre, versión y arquitectura del instalado contra rpm -qp del archivo)"
+                       elif [ "$(renglon ZIP_ARCHIVO)" = "0" ]; then
+                         no "zip vino de un archivo local, pero no pude compararlo: no hay zip-*.rpm en ~/r04 (medí: from_repo «@commandline» y que falta el archivo). Paso 4: cd ~/r04 y dnf download zip"
+                       else
+                         no "zip vino de un archivo local, pero no del que está en ~/r04 (medí: nombre, versión y arquitectura del instalado contra rpm -qp de ~/r04/zip-*.rpm). Paso 4: instala el archivo de ~/r04 con sudo dnf install ./zip-…rpm"
+                       fi ;;
+    "no") no "zip no está instalado (medí: rpm -q zip). Paso 4: sudo dnf install ./zip-…rpm, desde ~/r04" ;;
+    *) no "zip está instalado, pero dnf dice que vino de «$(renglon ZIP | sed 's/^si //')», no de un archivo local (medí: dnf repoquery --installed, from_repo). Paso 4: sudo dnf remove zip y sudo dnf install ./zip-…rpm" ;;
+  esac
+
+  # --- R4.1 · Flatpak -----------------------------------------------------------------
+  if [ "$(renglon FLATPAK)" != "si" ]; then
+    no "Flatpak no está instalado (medí: rpm -q flatpak); sin él no puedo revisar el remoto ni micro. Paso 6: sudo dnf install flatpak"
+    return
+  fi
+  si "Flatpak está instalado (medí: rpm -q flatpak)"
+  case "$(renglon REMOTO)" in
+    "flathub https://dl.flathub.org/repo/") si "El remoto flathub está agregado para todo el sistema (medí: flatpak --system remotes, «$(renglon REMOTO)»)" ;;
+    "") no "No encontré el remoto flathub del sistema (medí: flatpak --system remotes). Paso 6: sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo" ;;
+    *) no "El remoto flathub apunta a otro lado (medí: flatpak --system remotes, «$(renglon REMOTO)»). Paso 6" ;;
+  esac
+  if [ "$(renglon SIN_FIRMA)" = "si" ]; then
+    no "El remoto flathub no revisa firmas (medí: flatpak --system remotes, opción no-gpg-verify). Paso 6: sudo flatpak remote-modify --gpg-verify flathub"
+  fi
+  read -r n_inst n_quit <<< "$(renglon MICRO_HIST)"
+  case "$(renglon MICRO):${n_inst:-x}:${n_quit:-x}" in
+    *[!0-9:]*|:*|*:) no "No pude leer la lista ni el historial de Flatpak (medí: flatpak --system list --app y flatpak history --system, «$(renglon MICRO)» y «$(renglon MICRO_HIST)»)" ;;
+    0:*) if [ "${n_inst}" -ge 1 ] && [ "${n_quit}" -ge 1 ]; then
+           si "micro se instaló desde Flatpak y se quitó: hoy no está (medí: flatpak --system list --app y flatpak history --system: instalaciones, ${n_inst}; eliminaciones, ${n_quit})"
+         else
+           no "No veo que micro se haya instalado y quitado (medí: flatpak history --system: instalaciones, ${n_inst}; eliminaciones, ${n_quit}). Paso 6: sudo flatpak install flathub io.github.zyedidia.micro y después sudo flatpak uninstall io.github.zyedidia.micro"
+         fi ;;
+    *) no "micro sigue instalado (medí: flatpak --system list --app). Paso 6: sudo flatpak uninstall io.github.zyedidia.micro y sudo flatpak uninstall --unused" ;;
+  esac
+  case "$(renglon RUNTIMES)" in
+    ''|0) ;;
+    *) echo "⚠️  Quedaron $(renglon RUNTIMES) runtimes de Flatpak sin aplicación (medí: flatpak --system list --runtime). No es parte del verde, pero ocupan cerca de 1.2 GB: sudo flatpak uninstall --unused" ;;
+  esac
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
   02) leccion=02; siguiente=03; shift; verifica_02 "$@" ;;
   03) leccion=03; siguiente=04; shift; verifica_03 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario o bash verifica 03 tu-usuario"; exit 2 ;;
+  04) leccion=04; siguiente=05; shift; verifica_04 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario o bash verifica 04 tu-usuario"; exit 2 ;;
 esac
 
 echo

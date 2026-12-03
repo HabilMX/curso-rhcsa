@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00, 01, 02 y 03 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00, 01, 02, 03 y 04 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -348,12 +348,75 @@ ARGUMENTOS_CASO="03 -l" \
 caso "R03 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info03}" "$(adentro03)"
 ARGUMENTOS_CASO="03" \
 caso "R03 sin usuario"           2 "Uso: bash verifica 03 tu-usuario"       "${bueno_info}" "$(adentro03)"
+# --- R04: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R04 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba (en esa corrida, micro se instaló y se quitó dos veces).
+adentro04() {  # adentro04 [sed sobre la salida buena]
+  printf '%s\n' 'R04 entré' 'REPO si' 'SECCION 1' \
+    'URL https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch/' 'ON 1' 'GPG 1' \
+    'LLAVE https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10' 'EPEL_KEY si' 'HTOP si epel-r04' \
+    'TREE no' 'TREE_HIST 1 1' 'ZIP_ARCHIVO 1' 'ZIP si @commandline' 'ZIP_IGUAL si' 'FLATPAK si' \
+    'REMOTO flathub https://dl.flathub.org/repo/' 'SIN_FIRMA no' 'MICRO 0' 'RUNTIMES 0' 'MICRO_HIST 2 2' | sed "${1:-}"
+}
+info04="${bueno_info}
+SnapshotName-1=\"antes-r04\"
+SnapshotUUID-1=\"4\""
+caso04() { ARGUMENTOS_CASO="04 alumna" caso "$@"; }
+caso04 "R04 todo bien"                0 "Lección R04: todo en verde"      "${info04}" "$(adentro04)"
+caso04 "R04 con líneas de Windows"    0 "Lección R04: todo en verde"      "$(printf '%s\n' "${info04}" | sed 's/$/\r/')" "$(adentro04 's/$/\r/')"
+caso04 "R04 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia '/^Snapshot/d;/^CurrentSnapshot/d')" "$(adentro04)"
+caso04 "R04 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info04}" ""
+caso04 "R04 contesta el guion de la R03" 1 "No pude entrar por SSH"       "${info04}" "$(adentro03)"
+caso04 "R04 sin antes-r04"            1 "No existe la instantánea «antes-r04»" "${bueno_info}" "$(adentro04)"
+caso04 "R04 con antes-r04-2"          0 "Existe la instantánea «antes-r04-2»" "$(printf '%s\n' "${info04}" | sed 's/"antes-r04"/"antes-r04-2"/')" "$(adentro04)"
+caso04 "R04 archivo .repo en verde"   0 "Existe /etc/yum.repos.d/epel-r04.repo con su sección" "${info04}" "$(adentro04)"
+caso04 "R04 sin archivo .repo"        1 "No encontré /etc/yum.repos.d/epel-r04.repo" "${info04}" "$(adentro04 's/^REPO .*/REPO no/')"
+caso04 "R04 .repo sin [epel-r04]"     1 "no tiene una sección [epel-r04]" "${info04}" "$(adentro04 's/^SECCION .*/SECCION 0/')"
+caso04 "R04 dirección en verde"       0 "El repositorio apunta a EPEL 10" "${info04}" "$(adentro04)"
+caso04 "R04 dirección de EPEL 9"      1 "no la dirección de EPEL 10"      "${info04}" "$(adentro04 's|/epel/10/|/epel/9/|')"
+caso04 "R04 sin baseurl"              1 "baseurl dice «nada»"             "${info04}" "$(adentro04 's/^URL .*/URL /')"
+caso04 "R04 firma en verde"           0 "revisa la firma con la llave de EPEL 10" "${info04}" "$(adentro04)"
+caso04 "R04 repositorio apagado"      1 "enabled=«0»"                     "${info04}" "$(adentro04 's/^ON .*/ON 0/')"
+caso04 "R04 sin revisar la firma"     1 "gpgcheck=«0»"                    "${info04}" "$(adentro04 's/^GPG .*/GPG 0/')"
+caso04 "R04 otra llave"               1 "la lección pide 1, 1 y la llave de EPEL 10" "${info04}" "$(adentro04 's/EPEL-10$/EPEL-9/')"
+caso04 "R04 llave de EPEL en verde"   0 "Tu servidor aceptó la llave de EPEL 10" "${info04}" "$(adentro04)"
+caso04 "R04 sin la llave de EPEL"     1 "Tu servidor no tiene la llave de EPEL 10" "${info04}" "$(adentro04 's/^EPEL_KEY .*/EPEL_KEY no/')"
+caso04 "R04 baseurl sin \$basearch"   1 "no la dirección de EPEL 10"      "${info04}" "$(adentro04 's|^URL .*|URL https://dl.fedoraproject.org/pub/epel/10/Everything/|')"
+caso04 "R04 htop en verde"            0 "htop está instalado y vino del repositorio epel-r04" "${info04}" "$(adentro04)"
+caso04 "R04 sin htop"                 1 "htop no está instalado"          "${info04}" "$(adentro04 's/^HTOP .*/HTOP no/')"
+caso04 "R04 htop de otro repositorio" 1 "no de epel-r04"                  "${info04}" "$(adentro04 's/^HTOP .*/HTOP si @commandline/')"
+caso04 "R04 tree en verde"            0 "tree se instaló y se quitó"      "${info04}" "$(adentro04)"
+caso04 "R04 tree sigue instalado"     1 "tree sigue instalado"            "${info04}" "$(adentro04 's/^TREE .*/TREE si/;s/^TREE_HIST .*/TREE_HIST 1 0/')"
+caso04 "R04 tree nunca se instaló"    1 "No veo que tree se haya instalado y quitado" "${info04}" "$(adentro04 's/^TREE_HIST .*/TREE_HIST 0 0/')"
+caso04 "R04 historial de dnf ilegible" 1 "No pude leer el historial de dnf" "${info04}" "$(adentro04 's/^TREE_HIST .*/TREE_HIST /')"
+caso04 "R04 archivo de zip en verde"  0 "El archivo del paquete zip está en ~/r04" "${info04}" "$(adentro04)"
+caso04 "R04 sin el archivo de zip"    1 "No encontré el archivo zip-*.rpm" "${info04}" "$(adentro04 's/^ZIP_ARCHIVO .*/ZIP_ARCHIVO 0/')"
+caso04 "R04 zip local en verde"       0 "zip está instalado desde un archivo local" "${info04}" "$(adentro04)"
+caso04 "R04 sin zip"                  1 "zip no está instalado"           "${info04}" "$(adentro04 's/^ZIP .*/ZIP no/')"
+caso04 "R04 zip de otro archivo"     1 "no del que está en ~/r04"         "${info04}" "$(adentro04 's/^ZIP_IGUAL .*/ZIP_IGUAL no/')"
+caso04 "R04 zip local sin el archivo" 1 "no pude compararlo"             "${info04}" "$(adentro04 's/^ZIP_ARCHIVO .*/ZIP_ARCHIVO 0/;s/^ZIP_IGUAL .*/ZIP_IGUAL no/')"
+caso04 "R04 zip desde el repositorio" 1 "no de un archivo local"          "${info04}" "$(adentro04 's/^ZIP .*/ZIP si baseos/')"
+caso04 "R04 Flatpak en verde"         0 "Flatpak está instalado"          "${info04}" "$(adentro04)"
+caso04 "R04 sin Flatpak"              1 "sin él no puedo revisar el remoto ni micro"       "${info04}" "$(adentro04 's/^FLATPAK .*/FLATPAK no/')"
+caso04 "R04 remoto en verde"          0 "El remoto flathub está agregado" "${info04}" "$(adentro04)"
+caso04 "R04 sin remoto"               1 "No encontré el remoto flathub"   "${info04}" "$(adentro04 's/^REMOTO .*/REMOTO /')"
+caso04 "R04 remoto a otro lado"       1 "El remoto flathub apunta a otro lado" "${info04}" "$(adentro04 's|^REMOTO .*|REMOTO flathub https://ejemplo.invalid/repo/|')"
+caso04 "R04 remoto sin firmas"        1 "El remoto flathub no revisa firmas" "${info04}" "$(adentro04 's/^SIN_FIRMA .*/SIN_FIRMA si/')"
+caso04 "R04 runtimes sin quitar"      0 "Quedaron 5 runtimes de Flatpak"  "${info04}" "$(adentro04 's/^RUNTIMES .*/RUNTIMES 5/')"
+caso04 "R04 micro en verde"           0 "micro se instaló desde Flatpak y se quitó" "${info04}" "$(adentro04)"
+caso04 "R04 micro sigue instalado"    1 "micro sigue instalado"           "${info04}" "$(adentro04 's/^MICRO .*/MICRO 1/;s/^MICRO_HIST .*/MICRO_HIST 1 0/')"
+caso04 "R04 micro nunca se instaló"   1 "No veo que micro se haya instalado y quitado" "${info04}" "$(adentro04 's/^MICRO_HIST .*/MICRO_HIST 0 0/')"
+caso04 "R04 historial de Flatpak ilegible" 1 "No pude leer la lista ni el historial de Flatpak" "${info04}" "$(adentro04 's/^MICRO_HIST .*/MICRO_HIST /')"
+ARGUMENTOS_CASO="04 -l" \
+caso "R04 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info04}" "$(adentro04)"
+ARGUMENTOS_CASO="04" \
+caso "R04 sin usuario"           2 "Uso: bash verifica 04 tu-usuario"       "${bueno_info}" "$(adentro04)"
 ARGUMENTOS_CASO="99 alumna" \
-caso "lección que no existe"     2 "bash verifica 03 tu-usuario"       "${bueno_info}" "$(adentro)"
+caso "lección que no existe"     2 "bash verifica 04 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
 caso "puerto de prueba no numérico" 2 "no es un número"                     "${bueno_info}" "$(adentro)"
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 168 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 215 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))
