@@ -61,7 +61,7 @@ lição e o `verifica` dela cobrem **somente o AlmaLinux 10**: o caminho com o R
 
 | Seu computador | Estado desta lição |
 |---|---|
-| Mac com Apple silicon (M1 em diante) | ✅ **Medido** em 2/dez/2026, em um Mac com VirtualBox 7.2.22 e `AlmaLinux-10.3-aarch64-minimal.iso`: instalação à mão com o Anaconda, SSH, nome, idioma, instantâneo e o `verifica`. A máquina virtual do teste tinha outro nome e outra porta (o `verifica` foi rodado apontando para eles); foi criada com comandos (`VBoxManage`), não com a janela **New**, e o disco de instalação foi retirado com um comando, não com o menu. Os nomes dos campos do passo 2 e esse menu são conferidos antes de publicar |
+| Mac com Apple silicon (M1 em diante) | ✅ **Medido** em 2/dez/2026, em um Mac com VirtualBox 7.2.22 e `AlmaLinux-10.3-aarch64-minimal.iso`: instalação à mão com o Anaconda, SSH, nome, idioma, instantâneo e o `verifica`. A máquina virtual do teste tinha outro nome e outra porta (o `verifica` foi rodado apontando para eles); foi criada com comandos (`VBoxManage`), não com a janela **New**, e o disco de instalação foi retirado com um comando, não com o menu. Os nomes dos campos do passo 2 e desse menu podem variar um pouco na sua versão: procure o equivalente |
 | Linux em um PC normal | ⏳ **Ainda sem medir** |
 | Windows 11 | ⏳ **Ainda sem medir** |
 
@@ -180,7 +180,8 @@ Aperte **Comenzar la instalación** (Iniciar a instalação).
 **4. Ao terminar** aparece **«¡Completado!»** (Concluído!) e o botão **Reiniciar sistema** (Reiniciar o sistema).
 Antes de apertá-lo, retire o disco de instalação para que o instalador não inicie de novo: no menu da janela,
 **Devices → Optical Drives → Remove Disk From Virtual Drive**. Depois, **Reiniciar sistema**. (No teste o disco
-foi retirado com um comando do `VBoxManage`; o menu da janela é conferido antes de publicar.)
+foi retirado com um comando do `VBoxManage`, não com este menu. Se na sua versão ele tiver outro nome,
+procure em **Devices** a opção para retirar o disco.)
 
 No teste, do reinício à tela de login passaram **uns 36 segundos**:
 

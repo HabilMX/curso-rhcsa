@@ -65,7 +65,7 @@ lección y su `verifica` cubren **solo AlmaLinux 10**: el camino con RHEL no est
 
 | Tu computadora | Estado de esta lección |
 |---|---|
-| Mac con Apple silicon (M1 en adelante) | ✅ **Medido** el 2-dic-2026, en una Mac con VirtualBox 7.2.22 y `AlmaLinux-10.3-aarch64-minimal.iso`: instalación a mano con Anaconda, SSH, nombre, idioma, instantánea y el `verifica`. La máquina virtual de la prueba tenía otro nombre y otro puerto (el `verifica` se corrió apuntándole a ellos); se creó con comandos (`VBoxManage`), no con la ventana **Nueva**, y el disco de instalación se sacó con un comando, no con el menú. Los nombres de los campos del paso 2 y ese menú se cotejan antes de publicar |
+| Mac con Apple silicon (M1 en adelante) | ✅ **Medido** el 2-dic-2026, en una Mac con VirtualBox 7.2.22 y `AlmaLinux-10.3-aarch64-minimal.iso`: instalación a mano con Anaconda, SSH, nombre, idioma, instantánea y el `verifica`. La máquina virtual de la prueba tenía otro nombre y otro puerto (el `verifica` se corrió apuntándole a ellos); se creó con comandos (`VBoxManage`), no con la ventana **Nueva**, y el disco de instalación se sacó con un comando, no con el menú. Los nombres de los campos del paso 2 y de ese menú pueden variar un poco en tu versión: busca el equivalente |
 | Linux en una PC normal | ⏳ **Sin medir todavía** |
 | Windows 11 | ⏳ **Sin medir todavía** |
 
@@ -185,7 +185,8 @@ Presiona **Comenzar la instalación**.
 **4. Al terminar** dice **«¡Completado!»** y aparece el botón **Reiniciar sistema**. Antes de presionarlo, saca el
 disco de instalación para que no vuelva a arrancar el instalador: en el menú de la ventana, **Dispositivos →
 Unidades ópticas → Quitar disco de la unidad virtual**. Luego **Reiniciar sistema**. (En la prueba el disco se
-sacó con un comando de `VBoxManage`; el menú de la ventana se coteja antes de publicar.)
+sacó con un comando de `VBoxManage`, no con este menú. Si en tu versión se llama distinto, busca en **Dispositivos**
+la opción para quitar el disco.)
 
 En la prueba, del reinicio a la pantalla de entrada pasaron **unos 36 segundos**:
 

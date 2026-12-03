@@ -71,7 +71,7 @@ mesuré.
 
 | Ton ordinateur | État de cette leçon |
 |---|---|
-| Mac avec Apple silicon (M1 et suivants) | ✅ **Mesuré** le 2 déc. 2026, sur un Mac avec VirtualBox 7.2.22 et `AlmaLinux-10.3-aarch64-minimal.iso` : installation à la main avec Anaconda, SSH, nom, langue, instantané et le `verifica`. La machine virtuelle du test avait un autre nom et un autre port (le `verifica` a été lancé en les visant) ; elle a été créée avec des commandes (`VBoxManage`), pas avec la fenêtre **Nouvelle** (*New*), et le disque d'installation a été retiré avec une commande, pas avec le menu. Les noms des champs de l'étape 2 et ce menu sont vérifiés avant la publication |
+| Mac avec Apple silicon (M1 et suivants) | ✅ **Mesuré** le 2 déc. 2026, sur un Mac avec VirtualBox 7.2.22 et `AlmaLinux-10.3-aarch64-minimal.iso` : installation à la main avec Anaconda, SSH, nom, langue, instantané et le `verifica`. La machine virtuelle du test avait un autre nom et un autre port (le `verifica` a été lancé en les visant) ; elle a été créée avec des commandes (`VBoxManage`), pas avec la fenêtre **Nouvelle** (*New*), et le disque d'installation a été retiré avec une commande, pas avec le menu. Les noms des champs de l'étape 2 et de ce menu peuvent varier un peu selon ta version : cherche l'équivalent |
 | Linux sur un PC normal | ⏳ **Pas encore mesuré** |
 | Windows 11 | ⏳ **Pas encore mesuré** |
 
@@ -200,8 +200,8 @@ Appuie sur **Comenzar la instalación** (Commencer l'installation).
 **4. Quand c'est terminé**, il indique **« ¡Completado! »** (Terminé !) et le bouton **Reiniciar sistema** (Redémarrer
 le système) apparaît. Avant d'appuyer dessus, retire le disque d'installation pour que l'installateur ne redémarre
 pas : dans le menu de la fenêtre, **Devices → Optical Drives → Remove Disk From Virtual Drive**. Ensuite,
-**Reiniciar sistema**. (Pendant le test, le disque a été retiré avec une commande `VBoxManage` ; le menu de la fenêtre
-est vérifié avant la publication.)
+**Reiniciar sistema**. (Pendant le test, le disque a été retiré avec une commande `VBoxManage` , pas avec ce menu. Si, dans ta version, il porte un autre
+nom, cherche dans **Devices** l'option pour retirer le disque.)
 
 Pendant le test, du redémarrage à l'écran de connexion, il s'est écoulé **environ 36 secondes** :
 

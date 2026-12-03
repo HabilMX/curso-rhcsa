@@ -65,7 +65,7 @@ its `verifica` cover **only AlmaLinux 10**: the RHEL path is not measured.
 
 | Your computer | Status of this lesson |
 |---|---|
-| Mac with Apple silicon (M1 onwards) | ✅ **Tested** on Dec 2, 2026, on a Mac with VirtualBox 7.2.22 and `AlmaLinux-10.3-aarch64-minimal.iso`: manual installation with Anaconda, SSH, name, language, snapshot and the `verifica`. The test virtual machine had another name and another port (the `verifica` was run pointing at them); it was created with commands (`VBoxManage`), not with the **New** window, and the installation disk was removed with a command, not with the menu. The names of the fields in step 2 and that menu are checked before publishing |
+| Mac with Apple silicon (M1 onwards) | ✅ **Tested** on Dec 2, 2026, on a Mac with VirtualBox 7.2.22 and `AlmaLinux-10.3-aarch64-minimal.iso`: manual installation with Anaconda, SSH, name, language, snapshot and the `verifica`. The test virtual machine had another name and another port (the `verifica` was run pointing at them); it was created with commands (`VBoxManage`), not with the **New** window, and the installation disk was removed with a command, not with the menu. The names of the fields in step 2 and of that menu may vary a little in your version: look for the equivalent |
 | Linux on a normal PC | ⏳ **Not tested yet** |
 | Windows 11 | ⏳ **Not tested yet** |
 
@@ -190,7 +190,8 @@ Press **Comenzar la instalación** (Begin installation).
 **4. When it finishes** it says **«¡Completado!»** (Complete!) and the **Reiniciar sistema** (Reboot system) button
 appears. Before pressing it, remove the installation disk so that the installer does not start again: in the window's
 menu, **Devices → Optical Drives → Remove Disk From Virtual Drive**. Then **Reiniciar sistema**. (In the test the disk
-was removed with a `VBoxManage` command; the window's menu is checked before publishing.)
+was removed with a `VBoxManage` command, not with this menu. If it has a different name in your version, look under
+**Devices** for the option to remove the disk.)
 
 In the test, from the reboot to the login screen **about 36 seconds** went by:
 
