@@ -34,6 +34,11 @@ again. Nothing is practiced on a machine that matters.
 They go in order: each one starts from what the previous one left. Start with
 [00 · Your Red Hat server](00-tu-servidor-red-hat.md), which gets your virtual machine with AlmaLinux ready. The rest are published here as they are tested; the full syllabus is on the course page.
 
+Published so far:
+
+- [00 · Your Red Hat server](00-tu-servidor-red-hat.md)
+- [01 · The essentials, the Red Hat way](01-lo-esencial-a-la-manera-de-red-hat.md): a name is not the file; links, `tar` and the server's documentation
+
 ## License
 
 The material is under CC BY-SA 4.0 and the exercise code under MIT. See [LICENSE.md](../LICENSE.md).

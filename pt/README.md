@@ -33,6 +33,11 @@ em uma máquina que importe.
 Seguem em ordem: cada uma parte do que a anterior deixou. Comece pela
 [00 · Seu servidor Red Hat](00-tu-servidor-red-hat.md), que deixa pronta a sua máquina virtual com AlmaLinux. As demais são publicadas aqui conforme forem testadas; o programa completo está na página do curso.
 
+Publicadas até hoje:
+
+- [00 · Seu servidor Red Hat](00-tu-servidor-red-hat.md)
+- [01 · O essencial, do jeito Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md): um nome não é o arquivo; links, `tar` e a documentação do servidor
+
 ## Licença
 
 O material está sob CC BY-SA 4.0 e o código dos exercícios sob MIT. Ver [LICENSE.md](../LICENSE.md).

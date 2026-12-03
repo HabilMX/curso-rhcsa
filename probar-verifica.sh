@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 y 01 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -62,6 +62,21 @@ adentro() {  # adentro [sed sobre la salida buena]
     'GRUPOS alumna wheel' 'PRUEBA NO' | sed "${1:-}"
 }
 
+# Lo que contesta la máquina virtual de la R01 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba (los números de inodo son los de esa corrida).
+adentro01() {  # adentro01 [sed sobre la salida buena]
+  printf '%s\n' 'R01 entré' 'CASA /home/alumna' 'HERR tar si' 'HERR bzip2 si' 'HERR info si' \
+    'NOTAS archivo 64768:17108796 2 640' 'NOTAS_TEXTO alma 1|alma 2|2' 'NOTAS_BYTES 616c6d6120310a616c6d6120320a' 'DURO archivo 64768:17108796 2 640' \
+    'SIMB enlace 64768:17108797 1 777' 'SIMB_DESTINO notas.txt' 'SIMB_LLEGA /home/alumna/r01/notas.txt' \
+    'EXP_DIR si' 'EXP_ORIG falta' 'EXP_DURO archivo 64768:25461159 1 644' 'EXP_TEXTO alma 3||1' 'EXP_BYTES 616c6d6120330a' \
+    'EXP_SIMB enlace 64768:25461160 1 777' 'EXP_SIMB_DESTINO original.txt' 'EXP_SIMB_LLEGA no' \
+    'BZ2_FIRMA BZh' 'BZ2_RC 0' 'BZ2_LISTA notas-duro.txt notas-simbolico.txt notas.txt ' 'BZ2_DURO 1' \
+    'GZ_FIRMA 1f8b' 'GZ_RC 0' 'GZ_LISTA notas-duro.txt notas-simbolico.txt notas.txt ' 'GZ_DURO 1' \
+    'DES_NOTAS archivo 64768:428313 2 640' 'DES_TEXTO alma 1|alma 2|2' 'DES_BYTES 616c6d6120310a616c6d6120320a' 'DES_DURO archivo 64768:428313 2 640' \
+    'DES_SIMB enlace 64768:428314 1 777' 'DES_SIMB_DESTINO notas.txt' 'DES_SIMB_LLEGA /home/alumna/r01/desempacado/notas.txt' \
+    'RESPUESTA 1.0.8' 'RESP_BYTES 312e302e380a' 'DOC_BZIP2 1.0.8' | sed "${1:-}"
+}
+
 fallas=0; casos=0
 caso() {  # caso «nombre» rc-esperado «texto que debe aparecer» info adentro
   local nombre="$1" esperado="$2" texto="$3" salida rc
@@ -117,12 +132,65 @@ caso "idioma inglés"             1 "no español"                             "$
 caso "prueba.txt sigue"          1 "sigue ahí"                              "${bueno_info}" "$(adentro 's/^PRUEBA .*/PRUEBA SIGUE/')"
 ARGUMENTOS_CASO="00" \
 caso "sin usuario"               2 "Uso: bash verifica 00 tu-usuario"       "${bueno_info}" "$(adentro)"
+
+# --- R01: un verde y, por cada comprobación, al menos un rojo ----------------------
+caso01() { ARGUMENTOS_CASO="01 alumna" caso "$@"; }
+caso01 "R01 todo bien"                0 "Lección R01: todo en verde"      "${bueno_info}" "$(adentro01)"
+caso01 "R01 con líneas de Windows"    0 "Lección R01: todo en verde"      "$(printf '%s\n' "${bueno_info}" | sed 's/$/\r/')" "$(adentro01 's/$/\r/')"
+caso01 "R01 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia '/^Snapshot/d;/^CurrentSnapshot/d')" "$(adentro01)"
+caso01 "R01 sin entrar por SSH"       1 "No pude entrar por SSH"          "${bueno_info}" ""
+caso01 "R01 contesta el guion de la R00" 1 "No pude entrar por SSH"       "${bueno_info}" "$(adentro)"
+caso01 "R01 falta bzip2"              1 "Falta: bzip2"                    "${bueno_info}" "$(adentro01 's/^HERR bzip2 si/HERR bzip2 no/')"
+caso01 "R01 faltan tar e info"        1 "Falta: tar info"                 "${bueno_info}" "$(adentro01 's/^HERR tar si/HERR tar no/;s/^HERR info si/HERR info no/')"
+caso01 "R01 sin notas.txt"            1 "No encontré ~/r01/notas.txt"     "${bueno_info}" "$(adentro01 's/^NOTAS .*/NOTAS falta/;s/^NOTAS_TEXTO .*/NOTAS_TEXTO ||/;s/^NOTAS_BYTES .*/NOTAS_BYTES /')"
+caso01 "R01 notas.txt sin «alma 2»"   1 "no tiene exactamente «alma 1» y «alma 2»" "${bueno_info}" "$(adentro01 's/^NOTAS_TEXTO .*/NOTAS_TEXTO alma 1||1/;s/^NOTAS_BYTES .*/NOTAS_BYTES 616c6d6120310a/')"
+caso01 "R01 notas.txt con un renglón de más" 1 "no tiene exactamente"     "${bueno_info}" "$(adentro01 's/^NOTAS_TEXTO .*/NOTAS_TEXTO alma 1|alma 2|3/;s/^NOTAS_BYTES .*/NOTAS_BYTES 616c6d6120310a616c6d6120320a0a/')"
+caso01 "R01 el duro es una copia"     1 "no es un enlace duro de notas.txt" "${bueno_info}" "$(adentro01 's/^DURO .*/DURO archivo 64768:17108799 1 640/;s/^NOTAS archivo 64768:17108796 2/NOTAS archivo 64768:17108796 1/')"
+caso01 "R01 el duro es simbólico"     1 "no es un enlace duro de notas.txt" "${bueno_info}" "$(adentro01 's/^DURO .*/DURO enlace 64768:17108796 1 777/')"
+caso01 "R01 notas.txt con 3 nombres"  1 "nombres, no 2"                   "${bueno_info}" "$(adentro01 's/^NOTAS archivo 64768:17108796 2/NOTAS archivo 64768:17108796 3/;s/^DURO archivo 64768:17108796 2/DURO archivo 64768:17108796 3/')"
+caso01 "R01 permisos 644"             1 "no 640"                          "${bueno_info}" "$(adentro01 's/^NOTAS \(.*\) 640$/NOTAS \1 644/')"
+caso01 "R01 simbólico con ruta completa" 1 "apunta a «/home/alumna/r01/notas.txt»" "${bueno_info}" "$(adentro01 's|^SIMB_DESTINO .*|SIMB_DESTINO /home/alumna/r01/notas.txt|')"
+caso01 "R01 simbólico es archivo"     1 "no es un enlace simbólico que llegue" "${bueno_info}" "$(adentro01 's/^SIMB .*/SIMB archivo 64768:17108800 1 644/;s/^SIMB_DESTINO .*/SIMB_DESTINO /')"
+caso01 "R01 simbólico roto"           1 "no es un enlace simbólico que llegue" "${bueno_info}" "$(adentro01 's/^SIMB_LLEGA .*/SIMB_LLEGA /')"
+caso01 "R01 original sin borrar"      1 "experimento/original.txt sigue ahí" "${bueno_info}" "$(adentro01 's/^EXP_ORIG .*/EXP_ORIG archivo 64768:25461159 2 644/')"
+caso01 "R01 duro del experimento con 2 nombres" 1 "experimento/duro.txt no quedó como debe" "${bueno_info}" "$(adentro01 's/^EXP_DURO archivo 64768:25461159 1/EXP_DURO archivo 64768:25461159 2/')"
+caso01 "R01 duro del experimento sin texto" 1 "experimento/duro.txt no quedó como debe" "${bueno_info}" "$(adentro01 's/^EXP_TEXTO .*/EXP_TEXTO ||/;s/^EXP_BYTES .*/EXP_BYTES /')"
+caso01 "R01 simbólico del experimento todavía llega" 1 "no quedó roto"    "${bueno_info}" "$(adentro01 's/^EXP_SIMB_LLEGA .*/EXP_SIMB_LLEGA si/')"
+caso01 "R01 simbólico del experimento a otro lado" 1 "no quedó roto"      "${bueno_info}" "$(adentro01 's/^EXP_SIMB_DESTINO .*/EXP_SIMB_DESTINO otro.txt/')"
+caso01 "R01 sin respaldo.tar.bz2"     1 "no empieza como un archivo de bzip2" "${bueno_info}" "$(adentro01 's/^BZ2_FIRMA .*/BZ2_FIRMA /')"
+caso01 "R01 .tar.bz2 que es gzip"     1 "no empieza como un archivo de bzip2" "${bueno_info}" "$(adentro01 's/^BZ2_FIRMA .*/BZ2_FIRMA x/')"
+caso01 "R01 .tar.bz2 sin el simbólico" 1 "no los tres archivos de ~/r01"  "${bueno_info}" "$(adentro01 's/^BZ2_LISTA .*/BZ2_LISTA notas-duro.txt notas.txt /')"
+caso01 "R01 .tar.bz2 con el duro como copia" 1 "no está guardado como enlace duro" "${bueno_info}" "$(adentro01 's/^BZ2_DURO .*/BZ2_DURO 0/')"
+caso01 "R01 .tar.gz que no es gzip"   1 "respaldo.tar.gz no es un tar con gzip" "${bueno_info}" "$(adentro01 's/^GZ_FIRMA .*/GZ_FIRMA 425a/')"
+caso01 "R01 .tar.gz incompleto"       1 "respaldo.tar.gz no es un tar con gzip" "${bueno_info}" "$(adentro01 's/^GZ_LISTA .*/GZ_LISTA notas.txt /')"
+caso01 "R01 sin desempacar"           1 "desempacado/ no tiene notas.txt"  "${bueno_info}" "$(adentro01 's/^DES_NOTAS .*/DES_NOTAS falta/;s/^DES_DURO .*/DES_DURO falta/;s/^DES_TEXTO .*/DES_TEXTO ||/;s/^DES_BYTES .*/DES_BYTES /')"
+caso01 "R01 desempacado sin el enlace duro" 1 "desempacado/ no tiene notas.txt" "${bueno_info}" "$(adentro01 's/^DES_DURO .*/DES_DURO archivo 64768:428399 1 640/')"
+caso01 "R01 simbólico desempacado llega al original" 1 "no llega a desempacado/notas.txt" "${bueno_info}" "$(adentro01 's|^DES_SIMB_LLEGA .*|DES_SIMB_LLEGA /home/alumna/r01/notas.txt|')"
+caso01 "R01 respuesta equivocada"     1 "no dice solo la versión"         "${bueno_info}" "$(adentro01 's/^RESPUESTA .*/RESPUESTA 1.0.6/;s/^RESP_BYTES .*/RESP_BYTES 312e302e360a/')"
+caso01 "R01 sin respuesta"            1 "No encontré ~/r01/respuesta.txt"         "${bueno_info}" "$(adentro01 's/^RESPUESTA .*/RESPUESTA /;s/^RESP_BYTES .*/RESP_BYTES /')"
+caso01 "R01 sin la documentación de bzip2" 1 "No pude leer la versión"   "${bueno_info}" "$(adentro01 's/^DOC_BZIP2 .*/DOC_BZIP2 /')"
+caso01 "R01 sin la carpeta experimento" 1 "No encontré la carpeta ~/r01/experimento" "${bueno_info}" "$(adentro01 's/^EXP_DIR .*/EXP_DIR no/')"
+caso01 "R01 original.txt es carpeta"  1 "experimento/original.txt sigue ahí" "${bueno_info}" "$(adentro01 's/^EXP_ORIG .*/EXP_ORIG otro/')"
+caso01 "R01 sin notas.txt no inventa permisos" 1 "No pude medir los nombres ni los permisos" "${bueno_info}" "$(adentro01 's/^NOTAS .*/NOTAS falta/')"
+ARGUMENTOS_CASO="01 alu;mna" caso "R01 usuario inválido"          2 "no parece un usuario de Linux"   "${bueno_info}" "$(adentro01)"
+caso01 "R01 notas.txt con espacio al final" 1 "no tiene exactamente"     "${bueno_info}" "$(adentro01 's/^NOTAS_BYTES .*/NOTAS_BYTES 616c6d61203120200a616c6d6120320a/')"
+caso01 "R01 duro en otro disco con el mismo inodo" 1 "no es un enlace duro de notas.txt" "${bueno_info}" "$(adentro01 's/^DURO archivo 64768:/DURO archivo 2049:/')"
+caso01 "R01 .tar.bz2 cortado"         1 "o tar no lo pudo leer completo"  "${bueno_info}" "$(adentro01 's/^BZ2_RC .*/BZ2_RC 2/')"
+caso01 "R01 .tar.gz cortado"          1 "respaldo.tar.gz no es un tar con gzip" "${bueno_info}" "$(adentro01 's/^GZ_RC .*/GZ_RC 2/')"
+caso01 "R01 .tar.gz con el duro como copia" 1 "respaldo.tar.gz, notas-duro.txt no está guardado" "${bueno_info}" "$(adentro01 's/^GZ_DURO .*/GZ_DURO 0/')"
+caso01 "R01 desempacado con permisos 777" 1 "desempacado/ no tiene notas.txt" "${bueno_info}" "$(adentro01 's/^DES_NOTAS \(.*\) 640$/DES_NOTAS \1 777/')"
+caso01 "R01 desempacado con texto cambiado" 1 "desempacado/ no tiene notas.txt" "${bueno_info}" "$(adentro01 's/^DES_BYTES .*/DES_BYTES 616c6d6120310a/')"
+caso01 "R01 simbólico desempacado con ruta completa" 1 "no dice «notas.txt»" "${bueno_info}" "$(adentro01 's|^DES_SIMB_DESTINO .*|DES_SIMB_DESTINO /home/alumna/r01/desempacado/notas.txt|')"
+caso01 "R01 respuesta con espacios"   1 "no dice solo la versión"          "${bueno_info}" "$(adentro01 's/^RESP_BYTES .*/RESP_BYTES 31202e302e380a/')"
+caso01 "R01 respuesta con otro renglón" 1 "no dice solo la versión"        "${bueno_info}" "$(adentro01 's/^RESP_BYTES .*/RESP_BYTES 312e302e380a6f74726f0a/')"
+ARGUMENTOS_CASO="01" \
+caso "R01 sin usuario"           2 "Uso: bash verifica 01 tu-usuario"       "${bueno_info}" "$(adentro01)"
 ARGUMENTOS_CASO="99 alumna" \
-caso "lección que no existe"     2 "Uso: bash verifica 00 tu-usuario"       "${bueno_info}" "$(adentro)"
+caso "lección que no existe"     2 "bash verifica 01 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
 caso "puerto de prueba no numérico" 2 "no es un número"                     "${bueno_info}" "$(adentro)"
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 32 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 67 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

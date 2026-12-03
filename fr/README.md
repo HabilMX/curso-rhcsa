@@ -35,6 +35,11 @@ pratique sur une machine qui compte.
 Elles se suivent dans l'ordre : chacune part de ce que la précédente a laissé. Commence par la
 [00 · Ton serveur Red Hat](00-tu-servidor-red-hat.md), qui prépare ta machine virtuelle avec AlmaLinux. Les autres sont publiées ici au fur et à mesure qu'elles sont testées ; le programme complet est sur la page du cours.
 
+Publiées à ce jour :
+
+- [00 · Ton serveur Red Hat](00-tu-servidor-red-hat.md)
+- [01 · L'essentiel, à la manière de Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md) : un nom n'est pas le fichier ; liens, `tar` et la documentation du serveur
+
 ## Licence
 
 Le contenu est sous CC BY-SA 4.0 et le code des exercices sous MIT. Voir [LICENSE.md](../LICENSE.md).
