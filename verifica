@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# verifica — revisa el ESTADO de tu servidor Red Hat de práctica y te dice qué falta.
+# Corre en TU COMPUTADORA, no dentro de la máquina virtual. Uso:
+#
+#   bash verifica 00 tu-usuario     (lección R00)
+#
+# Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
+# computadora ni en la máquina virtual (entrar por SSH sí queda en las bitácoras del
+# servidor, como cualquier entrada). Para mirar adentro entra una vez por SSH (te pide tu
+# contraseña) y lee, sin sudo: qué sistema es, el nombre del equipo, el idioma, si SELinux
+# está en enforcing, si tu usuario está en el grupo wheel y si existe ~/prueba.txt.
+# No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
+# respuestas» de la lección.
+#
+# Medido en una Mac con Apple silicon. En Linux y en Windows (Git Bash) está sin medir.
+set -uo pipefail
+
+# El nombre y el puerto los fija la lección («alma» y 2223). Solo la prueba automática del
+# guion los cambia, para no chocar con una máquina virtual que esté corriendo de verdad.
+VM="${VERIFICA_VM_PRUEBA:-alma}"
+PUERTO="${VERIFICA_PUERTO_PRUEBA:-2223}"
+# El reenvío que se busca en VirtualBox es el de la lección (2223); la prueba lo puede cambiar aparte.
+REENVIO="${VERIFICA_REENVIO_PRUEBA:-2223}"
+# El nombre y el puerto entran a comandos: solo se aceptan si tienen la forma esperada.
+case "${VM}" in ''|*[!a-zA-Z0-9_-]*) echo "El nombre de prueba no es válido: ${VM}"; exit 2 ;; esac
+case "${REENVIO}" in ''|*[!0-9]*) echo "El reenvío de prueba no es un número: ${REENVIO}"; exit 2 ;; esac
+case "${PUERTO}" in ''|*[!0-9]*) echo "El puerto de prueba no es un número: ${PUERTO}"; exit 2 ;; esac
+if [ "${PUERTO}" -lt 1 ] || [ "${PUERTO}" -gt 65535 ]; then echo "El puerto de prueba no es válido: ${PUERTO}"; exit 2; fi
+falta=0
+si() { echo "✅ ${1}"; }
+no() { echo "❌ ${1}"; falta=1; }
+
+# VBoxManage puede no estar en la ruta de comandos (en la Mac, medido el 21-nov-2026).
+buscar_vboxmanage() {
+  if command -v VBoxManage >/dev/null 2>&1; then
+    command -v VBoxManage
+  elif [ -x /Applications/VirtualBox.app/Contents/MacOS/VBoxManage ]; then
+    echo /Applications/VirtualBox.app/Contents/MacOS/VBoxManage
+  elif [ -x "${PROGRAMFILES:-/c/Program Files}/Oracle/VirtualBox/VBoxManage.exe" ]; then
+    echo "${PROGRAMFILES:-/c/Program Files}/Oracle/VirtualBox/VBoxManage.exe"   # Windows con Git Bash (sin medir)
+  else
+    return 1
+  fi
+}
+
+# Lee un valor de «VBoxManage showvminfo --machinereadable»: clave="valor".
+valor() { printf '%s\n' "${INFO}" | sed -n "s/^${1}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" | head -n 1; }
+# Lee un renglón «CLAVE resto» de lo que contestó la máquina virtual.
+renglon() { printf '%s\n' "${ADENTRO}" | sed -n "s/^${1} //p" | head -n 1; }
+
+verifica_00() {
+  local usuario="${1:-}" vbm version_vb estado nic cable reglas snaps actual saludo version nombre idioma selinux grupos
+
+  if [ -z "${usuario}" ]; then
+    echo "Uso: bash verifica 00 tu-usuario   (el usuario que creaste en el paso 3, por ejemplo alumna)"
+    exit 2
+  fi
+
+  # --- R0.1 · VirtualBox y la máquina virtual -----------------------------------------
+  if ! vbm=$(buscar_vboxmanage); then
+    no "No encontré VBoxManage (medí: la ruta de comandos y /Applications/VirtualBox.app). ¿Instalaste VirtualBox 7.2? Paso 1"
+    echo; echo "Me detengo aquí: sin VBoxManage no puedo revisar lo demás."; exit 1
+  fi
+  si "VirtualBox está instalado (medí: encontré ${vbm})"
+  # La lección se midió con la 7.2. Otra versión no se pone en rojo (puede funcionar), pero se avisa.
+  version_vb=$("${vbm}" --version 2>/dev/null | tr -d '\r' | head -n 1)
+  case "${version_vb}" in
+    7.2.*) si "VirtualBox es la versión 7.2 (medí: VBoxManage --version, «${version_vb}»)" ;;
+    *) echo "⚠️  VirtualBox dice «${version_vb:-sin versión}» (medí: VBoxManage --version). La lección se midió con la 7.2; puede funcionar, pero si algo no coincide, instala la 7.2" ;;
+  esac
+
+  # En Windows las líneas terminan en \r\n: se quita el \r para leerlas igual que en Mac y Linux.
+  if ! INFO=$("${vbm}" showvminfo "${VM}" --machinereadable 2>/dev/null | tr -d '\r'); then
+    no "No existe una máquina virtual llamada «${VM}» (medí: VBoxManage showvminfo ${VM}). Revisa el nombre en el paso 2"
+    echo; echo "Me detengo aquí: sin la máquina virtual no puedo revisar lo demás."; exit 1
+  fi
+  si "La máquina virtual «${VM}» existe (medí: VBoxManage showvminfo ${VM})"
+
+  nic=$(valor nic1)
+  if [ "${nic}" = "nat" ]; then
+    si "El adaptador 1 está en NAT (medí: nic1)"
+  else
+    no "El adaptador 1 dice «${nic:-nada}», no NAT (medí: nic1). En Red → Adaptador 1, elige NAT (paso 2)"
+  fi
+
+  # Una regla de reenvío se ve así: Forwarding(0)="guestssh,tcp,127.0.0.1,2223,,22"
+  reglas=$(printf '%s\n' "${INFO}" | grep '^Forwarding(' | sed 's/^Forwarding([0-9]*)="\(.*\)"$/\1/' \
+    | awk -F, -v p="${REENVIO}" '$2=="tcp" && $3=="127.0.0.1" && $4==p && $6=="22"')
+  if [ -n "${reglas}" ]; then
+    si "El puerto ${REENVIO} de tu computadora, solo desde 127.0.0.1, va al 22 de la máquina virtual (medí: las reglas Forwarding)"
+  else
+    no "No encontré el reenvío de 127.0.0.1:${REENVIO} al 22 (medí: las reglas Forwarding). Apaga la máquina virtual y repite el comando del paso 2"
+  fi
+
+  estado=$(valor VMState)
+  if [ "${estado}" = "running" ]; then
+    si "La máquina virtual está encendida (medí: VMState)"
+  else
+    no "La máquina virtual está «${estado:-?}», no encendida (medí: VMState). Arráncala con: ${vbm} startvm ${VM} --type gui"
+  fi
+
+  cable=$(valor cableconnected1)
+  if [ "${cable}" = "on" ]; then
+    si "El cable de red virtual está conectado (medí: cableconnected1)"
+  else
+    no "El cable de red virtual está desconectado (medí: cableconnected1). Conéctalo: ${vbm} controlvm ${VM} setlinkstate1 on"
+  fi
+
+  # --- R0.2 · La instantánea limpia ------------------------------------------------
+  snaps=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p')
+  if printf '%s\n' "${snaps}" | grep -qx 'limpia'; then
+    si "Existe la instantánea «limpia» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «limpia» (medí: las instantáneas de ${VM}). Tómala como en el paso 6"
+  fi
+  actual=$(valor CurrentSnapshotName)
+  if [ -n "${actual}" ]; then
+    si "Estás trabajando a partir de la instantánea «${actual}» (medí: CurrentSnapshotName)"
+  fi
+
+  # --- R0.1 · La puerta de SSH -----------------------------------------------------
+  saludo=""
+  if [ "${estado}" = "running" ] && [ "${cable}" = "on" ]; then
+    saludo=$("${BASH:-bash}" -c 'exec 3<>/dev/tcp/127.0.0.1/'"${PUERTO}"' && IFS= read -r -t 5 l <&3 && printf "%s" "$l"' 2>/dev/null)
+  fi
+  case "${saludo}" in
+    SSH-2.0-*) si "En 127.0.0.1:${PUERTO} contesta un servidor de SSH (medí: su saludo, «${saludo%$'\r'}»)" ;;
+    *) no "En 127.0.0.1:${PUERTO} no contesta un servidor de SSH (medí: abrí la conexión y esperé su saludo 5 segundos). Mira la tabla «Si no entra» del paso 4"
+       echo; echo "Me detengo aquí: sin SSH no puedo mirar adentro."; exit 1 ;;
+  esac
+
+  # Para no escribir nada en tu computadora: solo se entra si tu computadora ya conoce la huella
+  # del servidor (la aceptaste con «yes» en el paso 4). Así ssh no agrega ni cambia nada en
+  # ~/.ssh/known_hosts (StrictHostKeyChecking=yes y UpdateHostKeys=no).
+  if ! ssh-keygen -F "[127.0.0.1]:${PUERTO}" >/dev/null 2>&1; then
+    no "Tu computadora todavía no conoce la huella de tu servidor (medí: ssh-keygen -F \"[127.0.0.1]:${PUERTO}\"). Entra una vez a mano como en el paso 4, contesta yes, sal con exit y vuelve a correr el verifica"
+    return
+  fi
+  echo
+  echo "Ahora entro una vez por SSH para mirar adentro. Escribe la contraseña de ${usuario}:"
+  # Se pide el idioma con «localectl status»: lo que ve una sesión nueva sale de ahí.
+  ADENTRO=$(ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -p "${PUERTO}" "${usuario}@127.0.0.1" \
+    '. /etc/os-release; echo "SISTEMA ${ID} ${VERSION_ID}"
+     echo "NOMBRE $(hostnamectl --static 2>/dev/null)"
+     echo "IDIOMA $(localectl status 2>/dev/null | sed -n "s/.*LANG=\([^ ]*\).*/\1/p" | head -n 1)"
+     echo "SELINUX $(getenforce 2>/dev/null)"
+     echo "GRUPOS $(id -nG)"
+     if [ -e ~/prueba.txt ]; then echo "PRUEBA SIGUE"; else echo "PRUEBA NO"; fi' 2>&1 | tr -d '\r')
+  if ! printf '%s\n' "${ADENTRO}" | grep -q '^SISTEMA ' \
+     && printf '%s\n' "${ADENTRO}" | grep -q 'IDENTIFICATION HAS CHANGED'; then
+    no "SSH no te dejó entrar porque la huella del servidor cambió (medí: el aviso de ssh). Mira la fila «REMOTE HOST IDENTIFICATION HAS CHANGED» de «¿No te corre?»"
+    return
+  elif ! printf '%s\n' "${ADENTRO}" | grep -q '^SISTEMA '; then
+    no "No pude entrar por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1). Revisa el usuario y la contraseña; la tabla «Si no entra» del paso 4"
+    return
+  fi
+  si "Entraste por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1)"
+
+  version=$(renglon SISTEMA)
+  case "${version}" in
+    "almalinux 10."*) si "Es AlmaLinux 10 (medí: ID y VERSION_ID en /etc/os-release, «${version}»)" ;;
+    *) no "No es AlmaLinux 10: /etc/os-release dice «${version:-nada}». Paso 1: la imagen de AlmaLinux 10" ;;
+  esac
+
+  grupos=$(renglon GRUPOS)
+  if printf '%s\n' "${grupos}" | tr ' ' '\n' | grep -qx 'wheel'; then
+    si "Tu usuario está en el grupo wheel: puede usar sudo (medí: id -nG)"
+  else
+    no "Tu usuario no está en el grupo wheel (medí: id -nG, «${grupos:-nada}»). En el paso 3 faltó marcar «Añadir privilegios administrativos»"
+  fi
+
+  selinux=$(renglon SELINUX)
+  if [ "${selinux}" = "Enforcing" ]; then
+    si "SELinux está en Enforcing, como lo deja la instalación (medí: getenforce)"
+  else
+    no "SELinux dice «${selinux:-nada}», no Enforcing (medí: getenforce). Este curso lo necesita encendido; restaura «limpia» o reinstala"
+  fi
+
+  nombre=$(renglon NOMBRE)
+  if [ "${nombre}" = "alma" ]; then
+    si "El equipo se llama «alma» (medí: hostnamectl --static)"
+  else
+    no "El equipo se llama «${nombre:-sin nombre, aparece como localhost}», no «alma» (medí: hostnamectl --static). Paso 5, el nombre del equipo"
+  fi
+
+  idioma=$(renglon IDIOMA)
+  case "${idioma}" in
+    es_*.UTF-8|es_*.utf8) si "El idioma del sistema es español (medí: localectl status, «${idioma}»)" ;;
+    *) no "El idioma del sistema es «${idioma:-nada}», no español (medí: localectl status). Paso 5, el idioma" ;;
+  esac
+
+  if [ "$(renglon PRUEBA)" = "NO" ]; then
+    si "~/prueba.txt no existe (medí: que no esté). Solo veo el estado de hoy: que lo creaste y lo regresaste con «limpia» lo compruebas tú"
+  else
+    no "~/prueba.txt sigue ahí (medí: que exista). Regresa a «limpia» como en el paso 6"
+  fi
+}
+
+case "${1:-}" in
+  00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario"; exit 2 ;;
+esac
+
+echo
+if [ "${falta}" -eq 0 ]; then
+  echo "Lección R${leccion}: todo en verde. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."
+  exit 0
+fi
+echo "Lección R${leccion}: te falta lo que está en rojo. Corrígelo y vuelve a correr bash verifica ${leccion} ${1:-tu-usuario}"
+exit 1
