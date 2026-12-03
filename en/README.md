@@ -43,6 +43,7 @@ Published so far:
 - [04 · Software: dnf, rpm and Flatpak](04-software-dnf-rpm-y-flatpak.md): where each package comes from, a repository with its key, a local RPM and a Flatpak application
 - [05 · Partitions and file systems](05-particiones-y-sistemas-de-archivos.md): a new disk with GPT, XFS, ext4, VFAT and swap, mounted at boot by UUID or label
 - [06 · LVM: disks that grow](06-lvm-discos-que-crecen.md): physical volumes, a group and a logical volume that grows with its XFS without unmounting it
+- [07 · Networking and services with nmcli and systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): a second adapter with static IPv4 and IPv6, the name, /etc/hosts, the time with chrony and services that start on their own
 
 ## License
 

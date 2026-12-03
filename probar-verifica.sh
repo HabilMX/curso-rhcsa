@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 06 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 07 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -574,6 +574,162 @@ ARGUMENTOS_CASO="06 -l" \
 caso "R06 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info06}" "$(adentro06)"
 ARGUMENTOS_CASO="06" \
 caso "R06 sin usuario"           2 "Uso: bash verifica 06 tu-usuario"       "${bueno_info}" "$(adentro06)"
+# --- R07: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R07 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba, después de reiniciar (las horas son las de esa corrida).
+# NAT_PERFIL, CON_METRICA, CON_MAC, RUTAS4, RUTAS6 y SERV_sshd NO salen de esa corrida: se armaron
+# con las salidas de la lección (perfil enp0s8, métricas 101 y 200, la MAC 08:00:27:dd:6c:a2); sus
+# reglas salieron en verde contra una máquina de verdad el 3-dic-2026. CON_N y HOSTS_ALMA, y los
+# «|» de SERV_*, se armaron igual y falta verlos en una máquina de verdad. HOSTS_RESPALDO y
+# CHRONY_FUENTES (revisiones externas, 3-dic-2026) se armaron con el /etc/hosts y el
+# /etc/chrony.conf que deja la lección, y también falta verlos en una máquina de verdad.
+adentro07() {  # adentro07 [sed sobre la salida buena]
+  printf '%s\n' 'R07 entré' 'ESTADO running' 'FIN 19012114' 'BTIME 1796310150' 'NAT enp0s8' 'NAT_METODO auto' \
+    'NAT_PERFIL enp0s8' \
+    'CON si' 'CON_N 1' 'CON_DEV enp0s9' 'CON_AUTO yes' 'CON_V4 manual|10.70.0.10/24|10.70.0.1|10.70.0.1' \
+    'CON_V6 manual|fd00:70::10/64|fd00:70::1' 'CON_METRICA 200|200' 'CON_MAC 08:00:27:dd:6c:a2' \
+    'RUTAS4 enp0s8:101 enp0s9:200 ' 'RUTAS6 enp0s8:101 enp0s9:200 ' \
+    'CON_ESTADO activated' 'CON_IP4 10.70.0.10/24' \
+    'CON_IP6 fe80::3a4a:d299:456f:3b9f/64 fd00:70::10/64' 'CON_ARCHIVO 1796309980' \
+    'NOMBRE alma.r07.test' 'NOMBRE_HOY alma.r07.test' 'NOMBRE_CAMBIO 1796309990' \
+    'RESPALDO 10.70.0.20' 'ALMA4 10.70.0.10' 'ALMA6 fd00:70::10' 'HOSTS_ALMA 10.70.0.10 fd00:70::10 ' \
+    'HOSTS_RESPALDO 10.70.0.20 ' 'FUENTE pool.ntp.org' 'SINC yes' \
+    'CHRONY_CAMBIO 1796310051' 'CHRONY_FUENTES pool:pool.ntp.org ' 'SERV_chronyd enabled|active|17546152' 'SERV_NetworkManager enabled|active|17593893' \
+    'SERV_sshd enabled|active|17600000' | sed "${1:-}"
+}
+info07="${bueno_info}
+nic2=\"intnet\"
+intnet2=\"r07\"
+cableconnected2=\"on\"
+macaddress2=\"080027DD6CA2\"
+SnapshotName-1=\"antes-r07\"
+SnapshotUUID-1=\"7\""
+caso07() { ARGUMENTOS_CASO="07 alumna" caso "$@"; }
+caso07 "R07 todo bien"                0 "Lección R07: todo en verde"      "${info07}" "$(adentro07)"
+caso07 "R07 con líneas de Windows"    0 "Lección R07: todo en verde"      "$(printf '%s\n' "${info07}" | sed 's/$/\r/')" "$(adentro07 's/$/\r/')"
+caso07 "R07 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(printf '%s\n' "${info07}" | sed '/^SnapshotName="limpia"/d')" "$(adentro07)"
+caso07 "R07 tarjeta 2 en r07 en verde" 0 "La tarjeta 2 está en la red interna «r07», con el cable conectado" "${info07}" "$(adentro07)"
+caso07 "R07 sin tarjeta 2"            1 "La tarjeta 2 dice nic2 «none»"   "$(printf '%s\n' "${info07}" | sed 's/^nic2=.*/nic2="none"/;/^intnet2=/d;/^cableconnected2=/d;/^macaddress2=/d')" "$(adentro07)"
+caso07 "R07 tarjeta 2 en otra red interna" 1 "intnet2 «intnet»"           "$(printf '%s\n' "${info07}" | sed 's/^intnet2=.*/intnet2="intnet"/')" "$(adentro07)"
+caso07 "R07 tarjeta 2 sin cable"      1 "cableconnected2 «off»"           "$(printf '%s\n' "${info07}" | sed 's/^cableconnected2=.*/cableconnected2="off"/')" "$(adentro07)"
+caso07 "R07 tarjeta 2 solo anfitrión" 1 "La tarjeta 2 dice nic2 «hostonly»" "$(printf '%s\n' "${info07}" | sed 's/^nic2=.*/nic2="hostonly"/')" "$(adentro07)"
+caso07 "R07 MAC de interna en verde"  0 "La conexión «interna» es de la tarjeta 2 de VirtualBox: la MAC de enp0s9 es 080027DD6CA2" "${info07}" "$(adentro07)"
+caso07 "R07 MAC de interna en verde con Windows" 0 "la MAC de enp0s9 es 080027DD6CA2" "$(printf '%s\n' "${info07}" | sed 's/$/\r/')" "$(adentro07 's/$/\r/')"
+caso07 "R07 interna en una tercera tarjeta" 1 "La MAC de la tarjeta de «interna» (enp0s10) es «08:00:27:aa:bb:cc»" "${info07}" "$(adentro07 's/^CON_DEV .*/CON_DEV enp0s10/;s/^CON_MAC .*/CON_MAC 08:00:27:aa:bb:cc/')"
+caso07 "R07 MAC ilegible"             1 "es «», y la de la tarjeta 2 de VirtualBox, «080027DD6CA2»" "${info07}" "$(adentro07 's/^CON_MAC .*/CON_MAC /')"
+caso07 "R07 sin macaddress2"          1 "la de la tarjeta 2 de VirtualBox, «ninguna»" "$(printf '%s\n' "${info07}" | sed '/^macaddress2=/d')" "$(adentro07)"
+caso07 "R07 métricas en verde"        0 "tiene ipv4.route-metric e ipv6.route-metric en 200" "${info07}" "$(adentro07)"
+caso07 "R07 sin métricas"             1 "dice ipv4.route-metric «-1» e ipv6.route-metric «-1»; la lección pide 200 en las dos" "${info07}" "$(adentro07 's/^CON_METRICA .*/CON_METRICA -1|-1/')"
+caso07 "R07 sin métrica IPv6"         1 "ipv6.route-metric «-1»; la lección pide 200" "${info07}" "$(adentro07 's/^CON_METRICA .*/CON_METRICA 200|-1/')"
+caso07 "R07 sin métrica IPv4"         1 "dice ipv4.route-metric «50»"     "${info07}" "$(adentro07 's/^CON_METRICA .*/CON_METRICA 50|200/')"
+caso07 "R07 salida IPv4 por la NAT en verde" 0 "Tu salida IPv4 sigue siendo la NAT: su ruta por omisión tiene métrica 101, menor que la de «interna» (200)" "${info07}" "$(adentro07)"
+caso07 "R07 salida IPv6 por la NAT en verde" 0 "Tu salida IPv6 sigue siendo la NAT: su ruta por omisión tiene métrica 101, menor que la de «interna» (200)" "${info07}" "$(adentro07)"
+caso07 "R07 ruta IPv4 de interna gana" 1 "La ruta por omisión IPv4 de «interna» (métrica 100) le gana o empata a la de la NAT (métrica 101)" "${info07}" "$(adentro07 's/^RUTAS4 .*/RUTAS4 enp0s8:101 enp0s9:100 /')"
+caso07 "R07 ruta IPv4 empatada"       1 "(métrica 101) le gana o empata a la de la NAT (métrica 101)" "${info07}" "$(adentro07 's/^RUTAS4 .*/RUTAS4 enp0s8:101 enp0s9:101 /')"
+caso07 "R07 ruta IPv6 de interna gana" 1 "La ruta por omisión IPv6 de «interna» (métrica 100) le gana" "${info07}" "$(adentro07 's/^RUTAS6 .*/RUTAS6 enp0s9:100 enp0s8:101 /')"
+caso07 "R07 interna sin ruta IPv4 en verde" 0 "Tu salida IPv4 sigue siendo la NAT: su ruta por omisión (métrica 101) es la de métrica menor, y no vi ruta por omisión IPv4 en la tarjeta de «interna» (enp0s9)" "${info07}" "$(adentro07 's/^RUTAS4 .*/RUTAS4 enp0s8:101 /')"
+caso07 "R07 NAT sin ruta IPv6: aviso" 0 "La NAT no tiene ruta por omisión IPv6" "${info07}" "$(adentro07 's/^RUTAS6 .*/RUTAS6 enp0s9:200 /')"
+caso07 "R07 ruta IPv4 de la NAT sin leer" 1 "No encontré la ruta por omisión IPv4 de la NAT (enp0s8)" "${info07}" "$(adentro07 's/^RUTAS4 .*/RUTAS4 enp0s9:200 /')"
+caso07 "R07 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info07}" ""
+caso07 "R07 contesta el guion de la R06" 1 "No pude entrar por SSH"       "${info07}" "$(adentro06)"
+caso07 "R07 antes-r07 en verde"       0 "Existe la instantánea «antes-r07»" "${info07}" "$(adentro07)"
+caso07 "R07 sin antes-r07"            1 "No existe la instantánea «antes-r07»" "${bueno_info}" "$(adentro07)"
+caso07 "R07 con antes-r07-2"          0 "Existe la instantánea «antes-r07-2»" "$(printf '%s\n' "${info07}" | sed 's/"antes-r07"/"antes-r07-2"/')" "$(adentro07)"
+caso07 "R07 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info07}" "$(adentro07)"
+caso07 "R07 modo de emergencia"       1 "El sistema dice «maintenance»"   "${info07}" "$(adentro07 's/^ESTADO .*/ESTADO maintenance/')"
+caso07 "R07 arranque sin terminar"    1 "no terminó de arrancar en 90 segundos" "${info07}" "$(adentro07 's/^ESTADO .*/ESTADO /')"
+caso07 "R07 arranque degradado: aviso" 0 "algún servicio falló"           "${info07}" "$(adentro07 's/^ESTADO .*/ESTADO degraded/')"
+caso07 "R07 NAT en DHCP en verde"     0 "La conexión de la tarjeta NAT (enp0s8) sigue en automático" "${info07}" "$(adentro07)"
+caso07 "R07 NAT puesta en manual"     1 "sudo nmcli connection modify \"enp0s8\" ipv4.method auto ipv4.addresses \"\" ipv4.gateway \"\" ipv4.dns \"\" y sudo nmcli connection up \"enp0s8\" (el perfil de tu NAT" "${info07}" "$(adentro07 's/^NAT_METODO .*/NAT_METODO manual/')"
+caso07 "R07 NAT en manual, perfil con espacios" 1 "sudo nmcli connection up \"Conexión cableada 1\"" "${info07}" "$(adentro07 's/^NAT_METODO .*/NAT_METODO manual/;s/^NAT_PERFIL .*/NAT_PERFIL Conexión cableada 1/')"
+caso07 "R07 NAT en manual, perfil ilegible" 1 "sudo nmcli connection up \"PERFIL_NAT\"" "${info07}" "$(adentro07 's/^NAT_METODO .*/NAT_METODO manual/;s/^NAT_PERFIL .*/NAT_PERFIL /')"
+caso07 "R07 sin ruta por la NAT"      1 "No encontré la ruta de salida por la NAT" "${info07}" "$(adentro07 's/^NAT .*/NAT /')"
+caso07 "R07 sin la conexión interna"  1 "No existe la conexión «interna»" "${info07}" "$(adentro07 's/^CON si/CON no/')"
+caso07 "R07 interna en su tarjeta en verde" 0 "La conexión «interna» es de la tarjeta enp0s9, no de la NAT" "${info07}" "$(adentro07)"
+caso07 "R07 interna sobre la tarjeta NAT" 1 "y debe ser la segunda, no la NAT" "${info07}" "$(adentro07 's/^CON_DEV .*/CON_DEV enp0s8/')"
+caso07 "R07 interna sin tarjeta"      1 "dice la tarjeta «ninguna»"       "${info07}" "$(adentro07 's/^CON_DEV .*/CON_DEV /')"
+caso07 "R07 IPv4 fija en verde"       0 "IPv4 fija: la conexión «interna» está en manual con 10.70.0.10/24" "${info07}" "$(adentro07)"
+caso07 "R07 IPv4 por DHCP"            1 "dice ipv4.method «auto»"         "${info07}" "$(adentro07 's/^CON_V4 manual/CON_V4 auto/')"
+caso07 "R07 IPv4 con otra dirección"  1 "ipv4.addresses «10.70.0.11/24»" "${info07}" "$(adentro07 's/^CON_V4 manual|10.70.0.10/CON_V4 manual|10.70.0.11/')"
+caso07 "R07 IPv4 escrita y no aplicada" 1 "tiene 10.70.0.10/24 escrita, pero ahora no la tiene" "${info07}" "$(adentro07 's/^CON_IP4 .*/CON_IP4 /')"
+caso07 "R07 puerta y DNS en verde"    0 "tiene la puerta de enlace y el DNS de la lección" "${info07}" "$(adentro07)"
+caso07 "R07 sin puerta de enlace"     1 "dice ipv4.gateway «» e ipv4.dns «10.70.0.1»" "${info07}" "$(adentro07 's/^CON_V4 \(.*\)|10.70.0.1|\(.*\)$/CON_V4 \1||\2/')"
+caso07 "R07 sin DNS"                  1 "e ipv4.dns «», no 10.70.0.1"  "${info07}" "$(adentro07 's/^CON_V4 \(.*\)|10.70.0.1$/CON_V4 \1|/')"
+caso07 "R07 IPv6 fija en verde"       0 "IPv6 fija: la conexión «interna» está en manual con fd00:70::10/64" "${info07}" "$(adentro07)"
+caso07 "R07 IPv6 automática"          1 "dice ipv6.method «auto»"         "${info07}" "$(adentro07 's/^CON_V6 manual/CON_V6 auto/')"
+caso07 "R07 IPv6 sin puerta"          1 "ipv6.gateway «»"                 "${info07}" "$(adentro07 's/^CON_V6 .*/CON_V6 manual|fd00:70::10\/64|/')"
+caso07 "R07 IPv6 escrita y no aplicada" 1 "tiene fd00:70::10/64 escrita, pero ahora no la tiene" "${info07}" "$(adentro07 's/^CON_IP6 .*/CON_IP6 fe80::3a4a:d299:456f:3b9f\/64/')"
+caso07 "R07 autoconnect en verde"     0 "se sube sola al arrancar (autoconnect yes) y está activa" "${info07}" "$(adentro07)"
+caso07 "R07 autoconnect apagado"      1 "dice autoconnect «no»"           "${info07}" "$(adentro07 's/^CON_AUTO .*/CON_AUTO no/')"
+caso07 "R07 interna sin activar"      1 "no está activa ahora (medí: GENERAL.STATE, «»). Revisa que la tarjeta 2 tenga el cable conectado (cableconnected2) y que «interna» sea de esa tarjeta; luego reinicia" "${info07}" "$(adentro07 's/^CON_ESTADO .*/CON_ESTADO /')"
+caso07 "R07 reinicio tras la conexión en verde" 0 "Reiniciaste después del último cambio a la conexión «interna»" "${info07}" "$(adentro07)"
+caso07 "R07 conexión cambiada sin reiniciar" 1 "cambió después del arranque de hoy: falta reiniciar" "${info07}" "$(adentro07 's/^CON_ARCHIVO .*/CON_ARCHIVO 1796310300/')"
+caso07 "R07 fecha de la conexión ilegible" 1 "No pude comparar la fecha del archivo de la conexión" "${info07}" "$(adentro07 's/^CON_ARCHIVO .*/CON_ARCHIVO /')"
+caso07 "R07 nombre en verde"          0 "El servidor se llama alma.r07.test, y así arrancó" "${info07}" "$(adentro07)"
+caso07 "R07 nombre de la R00"         1 "El nombre guardado es «alma»"    "${info07}" "$(adentro07 's/^NOMBRE alma.r07.test/NOMBRE alma/')"
+caso07 "R07 nombre cambiado solo por ahora" 1 "y el de ahora «alma»; la lección pide" "${info07}" "$(adentro07 's/^NOMBRE_HOY .*/NOMBRE_HOY alma/')"
+caso07 "R07 nombre cambiado sin reiniciar" 1 "/etc/hostname cambió después del arranque de hoy" "${info07}" "$(adentro07 's/^NOMBRE_CAMBIO .*/NOMBRE_CAMBIO 1796310300/')"
+caso07 "R07 fecha de hostname ilegible" 1 "no pude comparar la fecha de /etc/hostname" "${info07}" "$(adentro07 's/^NOMBRE_CAMBIO .*/NOMBRE_CAMBIO /')"
+caso07 "R07 respaldo resuelve en verde" 0 "respaldo.r07.test está en /etc/hosts con 10.70.0.20, y resuelve a esa" "${info07}" "$(adentro07)"
+caso07 "R07 respaldo no resuelve"     1 "respaldo.r07.test resuelve a «nada»" "${info07}" "$(adentro07 's/^RESPALDO .*/RESPALDO /')"
+caso07 "R07 respaldo a otra dirección" 1 "resuelve a «10.70.0.21», no a 10.70.0.20" "${info07}" "$(adentro07 's/^RESPALDO .*/RESPALDO 10.70.0.21/')"
+caso07 "R07 alma resuelve en verde"   0 "alma.r07.test está en /etc/hosts con 10.70.0.10 y fd00:70::10, y resuelve a esas dos" "${info07}" "$(adentro07)"
+caso07 "R07 alma sin IPv6 en hosts"   1 "alma.r07.test resuelve a «10.70.0.10» y a «»" "${info07}" "$(adentro07 's/^ALMA6 .*/ALMA6 /')"
+caso07 "R07 alma sin IPv4 en hosts"   1 "alma.r07.test resuelve a «nada»" "${info07}" "$(adentro07 's/^ALMA4 .*/ALMA4 /')"
+caso07 "R07 chrony en verde"          0 "chrony está sincronizado contra una fuente de pool.ntp.org" "${info07}" "$(adentro07)"
+caso07 "R07 chrony con la fuente de fábrica" 1 "contra «2.almalinux.pool.ntp.org», no contra pool.ntp.org" "${info07}" "$(adentro07 's/^FUENTE .*/FUENTE 2.almalinux.pool.ntp.org/')"
+caso07 "R07 chrony sin fuente"        1 "chrony no eligió ninguna fuente en un minuto" "${info07}" "$(adentro07 's/^FUENTE .*/FUENTE /')"
+caso07 "R07 chrony sin fuente con chronyd detenido" 1 "chrony no tiene ninguna fuente elegida porque chronyd no está corriendo" "${info07}" "$(adentro07 's/^FUENTE .*/FUENTE /;s/^SERV_chronyd enabled|active/SERV_chronyd enabled|inactive/')"
+caso07 "R07 reloj sin sincronizar"    1 "el reloj no está sincronizado"   "${info07}" "$(adentro07 's/^SINC .*/SINC no/')"
+caso07 "R07 chrony.conf antes del arranque en verde" 0 "Reiniciaste después del último cambio a /etc/chrony.conf" "${info07}" "$(adentro07)"
+caso07 "R07 chrony.conf cambiado hoy" 1 "/etc/chrony.conf cambió después del arranque de hoy" "${info07}" "$(adentro07 's/^CHRONY_CAMBIO .*/CHRONY_CAMBIO 1796310300/')"
+caso07 "R07 fecha de chrony.conf ilegible" 1 "No pude comparar la fecha de /etc/chrony.conf" "${info07}" "$(adentro07 's/^CHRONY_CAMBIO .*/CHRONY_CAMBIO x/')"
+caso07 "R07 chronyd en verde"         0 "chronyd está enabled y active, y ya estaba activo cuando terminó el arranque" "${info07}" "$(adentro07)"
+caso07 "R07 chronyd deshabilitado"    1 "chronyd dice «disabled», no enabled" "${info07}" "$(adentro07 's/^SERV_chronyd enabled/SERV_chronyd disabled/')"
+caso07 "R07 chronyd detenido"         1 "chronyd está enabled pero «inactive»" "${info07}" "$(adentro07 's/^SERV_chronyd enabled|active/SERV_chronyd enabled|inactive/')"
+caso07 "R07 chronyd arrancado a mano" 1 "chronyd está enabled y active, pero se activó después de que terminó el arranque: se arrancó o se reinició a mano" "${info07}" "$(adentro07 's/^SERV_chronyd .*/SERV_chronyd enabled|active|99999999/')"
+caso07 "R07 chronyd sin hora"         1 "No pude leer cuándo arrancó chronyd" "${info07}" "$(adentro07 's/^SERV_chronyd .*/SERV_chronyd enabled|active|0/')"
+caso07 "R07 NetworkManager en verde"  0 "NetworkManager está enabled y active, y ya estaba activo cuando terminó el arranque" "${info07}" "$(adentro07)"
+caso07 "R07 NetworkManager deshabilitado" 1 "NetworkManager dice «disabled», no enabled" "${info07}" "$(adentro07 's/^SERV_NetworkManager enabled/SERV_NetworkManager disabled/')"
+caso07 "R07 NetworkManager detenido"  1 "NetworkManager está enabled pero «inactive»" "${info07}" "$(adentro07 's/^SERV_NetworkManager enabled|active/SERV_NetworkManager enabled|inactive/')"
+caso07 "R07 sshd en verde"            0 "sshd está enabled y active, y ya estaba activo cuando terminó el arranque" "${info07}" "$(adentro07)"
+caso07 "R07 sshd deshabilitado"       1 "sshd dice «disabled», no enabled" "${info07}" "$(adentro07 's/^SERV_sshd enabled/SERV_sshd disabled/')"
+caso07 "R07 sshd detenido"            1 "sshd está enabled pero «inactive»" "${info07}" "$(adentro07 's/^SERV_sshd enabled|active/SERV_sshd enabled|inactive/')"
+caso07 "R07 sshd sin leer"            1 "sshd dice «nada», no enabled"    "${info07}" "$(adentro07 '/^SERV_sshd /d')"
+caso07 "R07 sshd arrancado a mano"    1 "sshd está enabled y active, pero se activó después de que terminó el arranque" "${info07}" "$(adentro07 's/^SERV_sshd .*/SERV_sshd enabled|active|99999999/')"
+caso07 "R07 NetworkManager arrancado a mano" 1 "NetworkManager está enabled y active, pero se activó después" "${info07}" "$(adentro07 's/^SERV_NetworkManager .*/SERV_NetworkManager enabled|active|99999999/')"
+# Revisión de agy (3-dic-2026): perfiles «interna» repetidos, /etc/hosts leído directo, el
+# arranque sin terminar en los servicios, rutas de otra tarjeta y SERV_* separado con «|».
+caso07 "R07 un solo perfil interna en verde" 0 "Hay un solo perfil llamado «interna»" "${info07}" "$(adentro07)"
+caso07 "R07 dos perfiles interna"     1 "Hay 2 perfiles llamados «interna», y la lección deja uno (medí: nmcli -g NAME connection show). Mira sus UUID con nmcli connection show y borra el que sobra con sudo nmcli connection delete uuid UUID" "${info07}" "$(adentro07 's/^CON_N .*/CON_N 2/')"
+caso07 "R07 perfiles interna sin contar" 1 "No pude contar cuántos perfiles se llaman «interna»" "${info07}" "$(adentro07 '/^CON_N /d')"
+caso07 "R07 sin NAT no afirma la tarjeta" 1 "No puedo comprobar que «interna» (tarjeta «enp0s9») no sea la NAT" "${info07}" "$(adentro07 's/^NAT .*/NAT /')"
+caso07 "R07 interna sin tarjeta y ruta que gana" 1 "La ruta por omisión IPv4 de la tarjeta enp0s9 (métrica 50) le gana o empata a la de la NAT (métrica 101)" "${info07}" "$(adentro07 's/^CON_DEV .*/CON_DEV /;s/^RUTAS4 .*/RUTAS4 enp0s8:101 enp0s9:50 /')"
+caso07 "R07 otra tarjeta le gana a la NAT" 1 "La ruta por omisión IPv6 de la tarjeta enp0s10 (métrica 20) le gana" "${info07}" "$(adentro07 's/^RUTAS6 .*/RUTAS6 enp0s8:101 enp0s9:200 enp0s10:20 /')"
+caso07 "R07 otra tarjeta detrás de la NAT en verde" 0 "Tu salida IPv6 sigue siendo la NAT: su ruta por omisión tiene métrica 101, menor que la de «interna» (200)" "${info07}" "$(adentro07 's/^RUTAS6 .*/RUTAS6 enp0s8:101 enp0s9:200 enp0s10:300 /')"
+caso07 "R07 alma de myhostname sin renglón IPv6" 1 "En /etc/hosts, alma.r07.test tiene «10.70.0.10»; la lección pide un renglón con 10.70.0.10 y otro con fd00:70::10" "${info07}" "$(adentro07 's/^HOSTS_ALMA .*/HOSTS_ALMA 10.70.0.10 /')"
+caso07 "R07 alma de myhostname sin renglones" 1 "En /etc/hosts, alma.r07.test tiene «»" "${info07}" "$(adentro07 's/^HOSTS_ALMA .*/HOSTS_ALMA /')"
+caso07 "R07 alma en hosts con Windows en verde" 0 "alma.r07.test está en /etc/hosts con 10.70.0.10 y fd00:70::10" "$(printf '%s\n' "${info07}" | sed 's/$/\r/')" "$(adentro07 's/$/\r/')"
+caso07 "R07 arranque sin terminar en los servicios" 1 "El sistema todavía no termina de arrancar, así que no puedo saber si chronyd ya estaba activo cuando terminó" "${info07}" "$(adentro07 's/^FIN .*/FIN 0/')"
+caso07 "R07 servicios con el arranque terminado en verde" 0 "sshd está enabled y active, y ya estaba activo cuando terminó el arranque" "${info07}" "$(adentro07)"
+caso07 "R07 sshd sin is-enabled"      1 "sshd dice «nada», no enabled"    "${info07}" "$(adentro07 's/^SERV_sshd .*/SERV_sshd |inactive|0/')"
+caso07 "R07 servicios separados con | en verde" 0 "chronyd está enabled y active, y ya estaba activo cuando terminó el arranque" "${info07}" "$(adentro07)"
+# Revisiones externas (3-dic-2026): el renglón pool de /etc/chrony.conf, el renglón de
+# respaldo en /etc/hosts y la métrica efectiva 200 de la ruta de «interna».
+caso07 "R07 renglón pool de chrony.conf en verde" 0 "/etc/chrony.conf tiene el renglón «pool pool.ntp.org», el de la lección" "${info07}" "$(adentro07)"
+caso07 "R07 chrony.conf con más fuentes en verde" 0 "/etc/chrony.conf tiene el renglón «pool pool.ntp.org»" "${info07}" "$(adentro07 's/^CHRONY_FUENTES .*/CHRONY_FUENTES server:10.0.2.2 pool:pool.ntp.org /')"
+caso07 "R07 chrony.conf con la fuente de fábrica" 1 "Los renglones pool y server de /etc/chrony.conf dicen «pool:2.almalinux.pool.ntp.org»; la lección pide pool pool.ntp.org iburst" "${info07}" "$(adentro07 's/^CHRONY_FUENTES .*/CHRONY_FUENTES pool:2.almalinux.pool.ntp.org /')"
+caso07 "R07 chrony.conf con server en vez de pool" 1 "dicen «server:pool.ntp.org»" "${info07}" "$(adentro07 's/^CHRONY_FUENTES .*/CHRONY_FUENTES server:pool.ntp.org /')"
+caso07 "R07 chrony.conf sin leer"     1 "Los renglones pool y server de /etc/chrony.conf dicen «»" "${info07}" "$(adentro07 '/^CHRONY_FUENTES /d')"
+caso07 "R07 chrony.conf en verde con Windows" 0 "/etc/chrony.conf tiene el renglón «pool pool.ntp.org»" "$(printf '%s\n' "${info07}" | sed 's/$/\r/')" "$(adentro07 's/$/\r/')"
+caso07 "R07 respaldo sin renglón en hosts" 1 "En /etc/hosts, respaldo.r07.test tiene «»; la lección pide un renglón con 10.70.0.20" "${info07}" "$(adentro07 's/^HOSTS_RESPALDO .*/HOSTS_RESPALDO /')"
+caso07 "R07 respaldo con otra dirección en hosts" 1 "respaldo.r07.test tiene «10.70.0.21»" "${info07}" "$(adentro07 's/^HOSTS_RESPALDO .*/HOSTS_RESPALDO 10.70.0.21 /')"
+caso07 "R07 ruta IPv4 de interna con métrica 300" 1 "La ruta por omisión IPv4 de «interna» tiene métrica 300, y la lección pide 200" "${info07}" "$(adentro07 's/^RUTAS4 .*/RUTAS4 enp0s8:101 enp0s9:300 /')"
+caso07 "R07 ruta IPv6 de interna con métrica 1024" 1 "La ruta por omisión IPv6 de «interna» tiene métrica 1024, y la lección pide 200" "${info07}" "$(adentro07 's/^RUTAS6 .*/RUTAS6 enp0s8:101 enp0s9:1024 /')"
+ARGUMENTOS_CASO="07 -l" \
+caso "R07 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info07}" "$(adentro07)"
+ARGUMENTOS_CASO="07" \
+caso "R07 sin usuario"           2 "Uso: bash verifica 07 tu-usuario"       "${bueno_info}" "$(adentro07)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -581,5 +737,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 361 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 487 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

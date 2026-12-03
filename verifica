@@ -9,6 +9,7 @@
 #   bash verifica 04 tu-usuario     (lección R04)
 #   bash verifica 05 tu-usuario     (lección R05)
 #   bash verifica 06 tu-usuario     (lección R06)
+#   bash verifica 07 tu-usuario     (lección R07)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -57,6 +58,14 @@
 #        volumen) y tu marca, escrita antes de extender y antes del reinicio. Para la hora de
 #        extender lee el journal; si no la encuentra, te lo dice y lo marcas tú. Que probaste
 #        el fstab antes de reiniciar, y el volumen que creaste y borraste, no los ve.
+#   R07: la instantánea antes-r07, la tarjeta 2 en la red interna r07 con el cable conectado,
+#        que el sistema terminó de arrancar, que la tarjeta NAT sigue en DHCP, un solo perfil
+#        «interna», en la tarjeta 2 (su MAC es la de macaddress2), con IPv4 e IPv6 fijas, su
+#        puerta, su DNS, métricas 200 y autoconnect, y que la ruta por omisión sigue por la
+#        NAT; el nombre alma.r07.test, los renglones de /etc/hosts y lo que resuelven, chrony
+#        sincronizado contra pool.ntp.org, y chronyd, NetworkManager y sshd habilitados,
+#        activos y arrancados solos; y que reiniciaste después de cambiar la conexión, el
+#        nombre y /etc/chrony.conf. Si la conexión subió sola o la subiste tú, no lo ve.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -1303,6 +1312,313 @@ verifica_06() {
   esac
 }
 
+# R07 — lo que la lección deja en la red, el nombre, la hora y los servicios. Todo se lee sin
+# sudo: nmcli lee los perfiles y su estado sin root (el archivo de cada perfil es 600, pero su
+# fecha sí se lee, porque la carpeta es 755; medido el 3-dic-2026); hostnamectl, getent y
+# chronyc sources también corren con tu usuario; y systemctl show dice cuándo arrancó cada
+# servicio. Las fechas de los archivos se leen con ctime (stat %Z), que cp -a y touch no pueden
+# regresar al pasado. Si el servidor apenas arrancó, espera hasta 90 segundos a que termine, y,
+# si chronyd está activo, hasta 60 más a que chrony elija una fuente (en la prueba tardó 18).
+# /etc/hosts se lee directo, además de getent: el módulo myhostname de /etc/nsswitch.conf
+# resuelve el nombre del propio servidor aunque /etc/hosts no lo tenga (paso 5 de la lección).
+# Los perfiles «interna» se cuentan: el nombre de un perfil se puede repetir (lo único es el
+# UUID), y con dos, nmcli -g contesta dos renglones por propiedad.
+# No ve si el perfil subió solo o si lo subiste tú después de arrancar: NetworkManager no guarda
+# esa hora. Lo que sí ve es que el perfil se sube solo (autoconnect) y que NetworkManager ya estaba
+# activo cuando terminó el arranque. Tampoco ve si predijiste ni si practicaste perder SSH: casillas.
+# Tampoco ve quién arrancó un servicio: solo si ya estaba activo cuando terminó el arranque.
+# De /etc/chrony.conf (legible sin sudo) lee los renglones pool y server activos, sin comentarios;
+# de /etc/hosts, los renglones de alma.r07.test y de respaldo.r07.test.
+# Antes de entrar, lee de VirtualBox la tarjeta 2 (nic2, intnet2, cableconnected2 y macaddress2);
+# adentro compara esa MAC con la de la tarjeta de «interna» (ip -br link), lee las métricas del
+# perfil y qué ruta por omisión gana, en IPv4 y en IPv6 (ip route show default).
+# Lee la métrica de una tarjeta en una lista «tarjeta:métrica tarjeta:métrica …».
+metrica_de() { [ -n "$2" ] && printf '%s\n' $1 | sed -n "s/^${2}://p" | head -n 1; }
+verifica_07() {
+  local usuario="${1:-}" foto btime fin nat dev auto v4m v4a v4g v4d v6m v6a v6g ip4 ip6 archivo
+  local nombre hoy cambio resp alma fuente sinc conf s en act cuando perfil mac2 mac met4 met6
+  local fam rutas mnat mint con_n hosts h4 h6 par t m gana quien
+
+  revisar_usuario 07 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r07' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r07» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r07"
+  fi
+
+  # --- R7.1 · La tarjeta 2 de VirtualBox, en la red interna r07 -----------------------------
+  mac2=$(valor macaddress2)
+  if [ "$(valor nic2)" = "intnet" ] && [ "$(valor intnet2)" = "r07" ] && [ "$(valor cableconnected2)" = "on" ]; then
+    si "La tarjeta 2 está en la red interna «r07», con el cable conectado (medí: nic2, intnet2 y cableconnected2)"
+  else
+    no "La tarjeta 2 dice nic2 «$(valor nic2)», intnet2 «$(valor intnet2)» y cableconnected2 «$(valor cableconnected2)»; la lección pide intnet, r07 y on (medí: VBoxManage showvminfo). Paso 1: con la máquina apagada, VBoxManage modifyvm ${VM} --nic2 intnet --intnet2 r07"
+  fi
+
+  # nmcli -g escapa los «:» de IPv6 con «\»: se quitan. Varias direcciones salen separadas por
+  # «, » (las configuradas) o por « | » (las activas): se dejan separadas por un espacio.
+  entrar "${usuario}" R07 \
+    'echo "R07 entré"
+     export LC_ALL=C
+     g() { nmcli -g "$1" connection show interna 2>/dev/null | sed "s/\\\\:/:/g;s/ | / /g;s/, / /g"; }
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "FIN $(systemctl show -p FinishTimestampMonotonic --value 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "NAT $(ip -4 route show default 2>/dev/null | awk "/ via 10\.0\.2\.2 / {for (i=1;i<NF;i++) if (\$i==\"dev\") print \$(i+1)}" | head -n 1)"
+     n=$(ip -4 route show default 2>/dev/null | awk "/ via 10\.0\.2\.2 / {for (i=1;i<NF;i++) if (\$i==\"dev\") print \$(i+1)}" | head -n 1)
+     c=$(nmcli -g GENERAL.CONNECTION device show "$n" 2>/dev/null)
+     echo "NAT_METODO $(nmcli -g ipv4.method connection show "$c" 2>/dev/null)"
+     echo "NAT_PERFIL $c"
+     if nmcli connection show interna >/dev/null 2>&1; then echo "CON si"; else echo "CON no"; fi
+     echo "CON_N $(nmcli -g NAME connection show 2>/dev/null | grep -cx interna)"
+     echo "CON_DEV $(g connection.interface-name)"
+     echo "CON_AUTO $(g connection.autoconnect)"
+     echo "CON_V4 $(g ipv4.method)|$(g ipv4.addresses)|$(g ipv4.gateway)|$(g ipv4.dns)"
+     echo "CON_V6 $(g ipv6.method)|$(g ipv6.addresses)|$(g ipv6.gateway)"
+     echo "CON_METRICA $(g ipv4.route-metric)|$(g ipv6.route-metric)"
+     d=$(g connection.interface-name)
+     echo "CON_MAC $(ip -br link show "$d" 2>/dev/null | awk "{print \$3}")"
+     r() { ip "$1" route show default 2>/dev/null | awk "{d=\"\"; m=0; for (i=1;i<NF;i++) {if (\$i==\"dev\") d=\$(i+1); if (\$i==\"metric\") m=\$(i+1)} if (d!=\"\") printf \"%s:%s \", d, m}"; }
+     echo "RUTAS4 $(r -4)"
+     echo "RUTAS6 $(r -6)"
+     echo "CON_ESTADO $(g GENERAL.STATE)"
+     echo "CON_IP4 $(g IP4.ADDRESS)"
+     echo "CON_IP6 $(g IP6.ADDRESS)"
+     f=$(nmcli -g NAME,FILENAME connection show 2>/dev/null | sed -n "s/^interna://p" | head -n 1 | sed "s/\\\\:/:/g;s/\\\\\\\\/\\\\/g")
+     echo "CON_ARCHIVO $(stat -c %Z "$f" 2>/dev/null)"
+     echo "NOMBRE $(hostnamectl --static 2>/dev/null)"
+     echo "NOMBRE_HOY $(hostname 2>/dev/null)"
+     echo "NOMBRE_CAMBIO $(stat -c %Z /etc/hostname 2>/dev/null)"
+     echo "RESPALDO $(getent ahostsv4 respaldo.r07.test 2>/dev/null | awk "NR==1 {print \$1}")"
+     echo "ALMA4 $(getent ahostsv4 alma.r07.test 2>/dev/null | awk "NR==1 {print \$1}")"
+     echo "ALMA6 $(getent ahostsv6 alma.r07.test 2>/dev/null | awk "NR==1 {print \$1}")"
+     echo "HOSTS_ALMA $(awk "{sub(/#.*/, \"\"); for (i=2;i<=NF;i++) if (tolower(\$i)==\"alma.r07.test\") {printf \"%s \", \$1; break}}" /etc/hosts 2>/dev/null)"
+     echo "HOSTS_RESPALDO $(awk "{sub(/#.*/, \"\"); for (i=2;i<=NF;i++) if (tolower(\$i)==\"respaldo.r07.test\") {printf \"%s \", \$1; break}}" /etc/hosts 2>/dev/null)"
+     if systemctl is-active --quiet chronyd 2>/dev/null; then
+       for i in $(seq 1 30); do chronyc -N sources 2>/dev/null | grep -q "^\^\*" && break; sleep 2; done
+     fi
+     echo "FUENTE $(chronyc -N sources 2>/dev/null | awk "\$1 ~ /^\^\*/ {print \$2; exit}")"
+     echo "SINC $(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
+     echo "CHRONY_CAMBIO $(stat -c %Z /etc/chrony.conf 2>/dev/null)"
+     echo "CHRONY_FUENTES $(awk "\$1==\"pool\" || \$1==\"server\" {printf \"%s:%s \", \$1, \$2}" /etc/chrony.conf 2>/dev/null)"
+     for s in chronyd NetworkManager sshd; do
+       echo "SERV_$s $(systemctl is-enabled "$s" 2>/dev/null)|$(systemctl is-active "$s" 2>/dev/null)|$(systemctl show -p ActiveEnterTimestampMonotonic --value "$s" 2>/dev/null)"
+     done' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero algún servicio falló (medí: systemctl is-system-running, «degraded»). Míralo con: systemctl --failed" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME); fin=$(renglon FIN)
+
+  # --- R7.1 · La tarjeta NAT sigue en automático (es tu SSH) ------------------------------
+  nat=$(renglon NAT)
+  if [ -z "${nat}" ]; then
+    no "No encontré la ruta de salida por la NAT de VirtualBox, la de 10.0.2.2 (medí: ip -4 route show default)"
+  elif [ "$(renglon NAT_METODO)" = "auto" ]; then
+    si "La conexión de la tarjeta NAT (${nat}) sigue en automático, por DHCP (medí: ip route y nmcli, ipv4.method «auto»)"
+  else
+    # El rescate pide el nombre del PERFIL de la NAT, no el de la tarjeta: si se leyó, se pone el tuyo.
+    perfil=$(renglon NAT_PERFIL); perfil="${perfil:-PERFIL_NAT}"
+    no "La conexión de la tarjeta NAT (${nat}) dice ipv4.method «$(renglon NAT_METODO)», no auto (medí: nmcli). Esa tarjeta es tu SSH: regrésala con sudo nmcli connection modify \"${perfil}\" ipv4.method auto ipv4.addresses \"\" ipv4.gateway \"\" ipv4.dns \"\" y sudo nmcli connection up \"${perfil}\" (el perfil de tu NAT; mira «Si pierdes SSH» del paso 2)"
+  fi
+
+  # --- R7.1 · La conexión interna: IPv4, IPv6 y autoconnect --------------------------------
+  con_n=$(renglon CON_N)
+  if [ "$(renglon CON)" != "si" ]; then
+    no "No existe la conexión «interna» (medí: nmcli connection show interna). Paso 3: sudo nmcli connection add con-name interna …"
+  elif ! [ "${con_n}" -ge 0 ] 2>/dev/null; then
+    no "No pude contar cuántos perfiles se llaman «interna» (medí: nmcli -g NAME connection show, «${con_n}»). Míralo tú con nmcli connection show"
+  elif [ "${con_n}" -gt 1 ]; then
+    no "Hay ${con_n} perfiles llamados «interna», y la lección deja uno (medí: nmcli -g NAME connection show). Mira sus UUID con nmcli connection show y borra el que sobra con sudo nmcli connection delete uuid UUID; luego reinicia y vuelve a correr el verifica"
+  else
+    si "Hay un solo perfil llamado «interna» (medí: nmcli -g NAME connection show)"
+    dev=$(renglon CON_DEV)
+    if [ -z "${nat}" ]; then
+      no "No puedo comprobar que «interna» (tarjeta «${dev:-ninguna}») no sea la NAT, porque no encontré la ruta de la NAT (medí: ip -4 route show default). Arregla primero la NAT"
+    elif [ -n "${dev}" ] && [ "${dev}" != "${nat}" ]; then
+      si "La conexión «interna» es de la tarjeta ${dev}, no de la NAT (${nat}) (medí: connection.interface-name)"
+    else
+      no "La conexión «interna» dice la tarjeta «${dev:-ninguna}», y debe ser la segunda, no la NAT (${nat:-?}) (medí: connection.interface-name). Paso 2: identifica la tarjeta nueva con nmcli device"
+    fi
+    # La MAC de adentro viene como 08:00:27:dd:6c:a2; la de VirtualBox, como 080027DD6CA2.
+    mac=$(renglon CON_MAC | tr -d ':' | tr 'abcdef' 'ABCDEF')
+    if [ -n "${mac}" ] && [ "${mac}" = "${mac2}" ]; then
+      si "La conexión «interna» es de la tarjeta 2 de VirtualBox: la MAC de ${dev} es ${mac2} (medí: ip -br link contra macaddress2)"
+    else
+      no "La MAC de la tarjeta de «interna» (${dev:-ninguna}) es «$(renglon CON_MAC)», y la de la tarjeta 2 de VirtualBox, «${mac2:-ninguna}» (medí: ip -br link contra macaddress2). Paso 2: el tercer dato dice cuál es la tarjeta 2; crea «interna» en esa"
+    fi
+    IFS='|' read -r v4m v4a v4g v4d <<< "$(renglon CON_V4)"
+    ip4=" $(renglon CON_IP4) "
+    if [ "${v4m}" = "manual" ] && [ "${v4a}" = "10.70.0.10/24" ]; then
+      case "${ip4}" in
+        *" 10.70.0.10/24 "*) si "IPv4 fija: la conexión «interna» está en manual con 10.70.0.10/24, y la tiene ahora (medí: ipv4.method, ipv4.addresses e IP4.ADDRESS)" ;;
+        *) no "La conexión «interna» tiene 10.70.0.10/24 escrita, pero ahora no la tiene: «$(renglon CON_IP4)» (medí: IP4.ADDRESS). Paso 3: sudo nmcli connection up interna" ;;
+      esac
+    else
+      no "La conexión «interna» dice ipv4.method «${v4m}» y ipv4.addresses «${v4a}»; la lección pide manual y 10.70.0.10/24 (medí: nmcli -g). Paso 3"
+    fi
+    if [ "${v4g}" = "10.70.0.1" ] && [ "${v4d}" = "10.70.0.1" ]; then
+      si "La conexión «interna» tiene la puerta de enlace y el DNS de la lección, 10.70.0.1 (medí: ipv4.gateway e ipv4.dns)"
+    else
+      no "La conexión «interna» dice ipv4.gateway «${v4g}» e ipv4.dns «${v4d}», no 10.70.0.1 (medí: nmcli -g). Paso 3"
+    fi
+    IFS='|' read -r v6m v6a v6g <<< "$(renglon CON_V6)"
+    ip6=" $(renglon CON_IP6) "
+    if [ "${v6m}" = "manual" ] && [ "${v6a}" = "fd00:70::10/64" ] && [ "${v6g}" = "fd00:70::1" ]; then
+      case "${ip6}" in
+        *" fd00:70::10/64 "*) si "IPv6 fija: la conexión «interna» está en manual con fd00:70::10/64 y su puerta fd00:70::1, y la tiene ahora (medí: ipv6.method, ipv6.addresses, ipv6.gateway e IP6.ADDRESS)" ;;
+        *) no "La conexión «interna» tiene fd00:70::10/64 escrita, pero ahora no la tiene (medí: IP6.ADDRESS, «$(renglon CON_IP6)»). Paso 4: sudo nmcli connection up interna" ;;
+      esac
+    else
+      no "La conexión «interna» dice ipv6.method «${v6m}», ipv6.addresses «${v6a}» e ipv6.gateway «${v6g}»; la lección pide manual, fd00:70::10/64 y fd00:70::1 (medí: nmcli -g). Paso 4"
+    fi
+    IFS='|' read -r met4 met6 <<< "$(renglon CON_METRICA)"
+    if [ "${met4}" = "200" ] && [ "${met6}" = "200" ]; then
+      si "La conexión «interna» tiene ipv4.route-metric e ipv6.route-metric en 200 (medí: nmcli -g)"
+    else
+      no "La conexión «interna» dice ipv4.route-metric «${met4}» e ipv6.route-metric «${met6}»; la lección pide 200 en las dos (medí: nmcli -g). Pasos 3 y 4: sudo nmcli connection modify interna ipv4.route-metric 200 ipv6.route-metric 200 y sudo nmcli connection up interna"
+    fi
+    # Entre dos rutas por omisión gana la de métrica menor: la de la NAT tiene que ganarles a
+    # TODAS las demás, sean de «interna» o de otra tarjeta (un perfil sin tarjeta fija puede
+    # subir en cualquiera). Sin ruta por la NAT ya salió en rojo arriba: no se repite aquí.
+    for fam in 4 6; do
+      [ -n "${nat}" ] || break
+      rutas=$(renglon "RUTAS${fam}")
+      mnat=$(metrica_de "${rutas}" "${nat}"); mint=$(metrica_de "${rutas}" "${dev}")
+      if [ -z "${mnat}" ] && [ "${fam}" = "6" ]; then
+        echo "ℹ️  La NAT no tiene ruta por omisión IPv6, así que no comparé las métricas de IPv6 (medí: ip -6 route show default)"
+        continue
+      elif [ -z "${mnat}" ]; then
+        no "No encontré la ruta por omisión IPv4 de la NAT (${nat}) (medí: ip -4 route show default). Mira «Si pierdes SSH» del paso 2"
+        continue
+      fi
+      gana=""
+      for par in ${rutas}; do
+        t="${par%%:*}"; m="${par##*:}"
+        [ "${t}" = "${nat}" ] && continue
+        case "${m}" in ''|*[!0-9]*) continue ;; esac
+        if [ "${m}" -le "${mnat}" ]; then gana="${par}"; break; fi
+      done
+      if [ -n "${gana}" ]; then
+        t="${gana%%:*}"; m="${gana##*:}"
+        if [ -n "${dev}" ] && [ "${t}" = "${dev}" ]; then quien="de «interna»"; else quien="de la tarjeta ${t}"; fi
+        no "La ruta por omisión IPv${fam} ${quien} (métrica ${m}) le gana o empata a la de la NAT (métrica ${mnat}) (medí: ip -${fam} route show default). Si es la de «interna»: sudo nmcli connection modify interna ipv${fam}.route-metric 200 y sudo nmcli connection up interna"
+      elif [ -n "${mint}" ] && [ "${mint}" != "200" ]; then
+        no "La ruta por omisión IPv${fam} de «interna» tiene métrica ${mint}, y la lección pide 200 (medí: ip -${fam} route show default). Pasos 3 y 4: sudo nmcli connection modify interna ipv${fam}.route-metric 200 y sudo nmcli connection up interna"
+      elif [ -n "${mint}" ]; then
+        si "Tu salida IPv${fam} sigue siendo la NAT: su ruta por omisión tiene métrica ${mnat}, menor que la de «interna» (${mint}) (medí: ip -${fam} route show default)"
+      else
+        si "Tu salida IPv${fam} sigue siendo la NAT: su ruta por omisión (métrica ${mnat}) es la de métrica menor, y no vi ruta por omisión IPv${fam} en la tarjeta de «interna» (${dev:-ninguna}) (medí: ip -${fam} route show default)"
+      fi
+    done
+    auto=$(renglon CON_AUTO)
+    if [ "${auto}" = "yes" ] && [ "$(renglon CON_ESTADO)" = "activated" ]; then
+      si "La conexión «interna» se sube sola al arrancar (autoconnect yes) y está activa (medí: connection.autoconnect y GENERAL.STATE)"
+    elif [ "${auto}" != "yes" ]; then
+      no "La conexión «interna» dice autoconnect «${auto}»: no se sube sola al arrancar (medí: connection.autoconnect). Paso 3: sudo nmcli connection modify interna connection.autoconnect yes"
+    else
+      no "La conexión «interna» no está activa ahora (medí: GENERAL.STATE, «$(renglon CON_ESTADO)»). Revisa que la tarjeta 2 tenga el cable conectado (cableconnected2) y que «interna» sea de esa tarjeta; luego reinicia con sudo systemctl reboot, para comprobar que sube sola"
+    fi
+    archivo=$(renglon CON_ARCHIVO)
+    case "${btime}:${archivo}" in
+      *[!0-9:]*|:*|*:) no "No pude comparar la fecha del archivo de la conexión con el arranque (medí: stat %Z y btime, «${archivo}» y «${btime}»)" ;;
+      *) if [ "${archivo}" -lt "${btime}" ]; then
+           si "Reiniciaste después del último cambio a la conexión «interna» (medí: btime en /proc/stat contra el ctime de su archivo)"
+         else
+           no "La conexión «interna» cambió después del arranque de hoy: falta reiniciar para comprobar que vuelve sola (medí: btime contra el ctime de su archivo). Paso 7: sudo systemctl reboot"
+         fi ;;
+    esac
+  fi
+
+  # --- R7.1 · El nombre y la resolución ----------------------------------------------------
+  nombre=$(renglon NOMBRE); hoy=$(renglon NOMBRE_HOY); cambio=$(renglon NOMBRE_CAMBIO)
+  if [ "${nombre}" = "alma.r07.test" ] && [ "${hoy}" = "alma.r07.test" ]; then
+    case "${btime}:${cambio}" in
+      *[!0-9:]*|:*|*:) no "El servidor se llama alma.r07.test, pero no pude comparar la fecha de /etc/hostname con el arranque (medí: stat %Z y btime, «${cambio}» y «${btime}»)" ;;
+      *) if [ "${cambio}" -lt "${btime}" ]; then
+           si "El servidor se llama alma.r07.test, y así arrancó (medí: hostnamectl --static, hostname, y el ctime de /etc/hostname contra btime)"
+         else
+           no "El servidor se llama alma.r07.test, pero /etc/hostname cambió después del arranque de hoy (medí: su ctime contra btime). Paso 7: reinicia"
+         fi ;;
+    esac
+  else
+    no "El nombre guardado es «${nombre:-ninguno}» y el de ahora «${hoy:-ninguno}»; la lección pide alma.r07.test (medí: hostnamectl --static y hostname). Paso 5: sudo hostnamectl hostname alma.r07.test"
+  fi
+  resp=$(renglon RESPALDO); alma=$(renglon ALMA4)
+  case " $(renglon HOSTS_RESPALDO) " in *" 10.70.0.20 "*) h4=si ;; *) h4=no ;; esac
+  if [ "${h4}" != "si" ]; then
+    no "En /etc/hosts, respaldo.r07.test tiene «$(renglon HOSTS_RESPALDO | sed 's/ *$//')»; la lección pide un renglón con 10.70.0.20 (medí: los renglones de /etc/hosts, sin comentarios). Paso 5"
+  elif [ "${resp}" = "10.70.0.20" ]; then
+    si "respaldo.r07.test está en /etc/hosts con 10.70.0.20, y resuelve a esa (medí: el renglón de /etc/hosts, sin comentarios, y getent ahostsv4)"
+  else
+    no "respaldo.r07.test resuelve a «${resp:-nada}», no a 10.70.0.20 (medí: getent ahostsv4). Paso 5: el renglón de /etc/hosts"
+  fi
+  # getent solo no basta: sin los renglones, myhostname también contesta por alma.r07.test.
+  hosts=" $(renglon HOSTS_ALMA) "
+  case "${hosts}" in *" 10.70.0.10 "*) h4=si ;; *) h4=no ;; esac
+  case "${hosts}" in *" fd00:70::10 "*) h6=si ;; *) h6=no ;; esac
+  if [ "${h4}${h6}" != "sisi" ]; then
+    no "En /etc/hosts, alma.r07.test tiene «$(renglon HOSTS_ALMA | sed 's/ *$//')»; la lección pide un renglón con 10.70.0.10 y otro con fd00:70::10 (medí: los renglones de /etc/hosts, sin comentarios). Sin ellos, getent puede contestar con myhostname. Paso 5"
+  elif [ "${alma}" = "10.70.0.10" ] && [ "$(renglon ALMA6)" = "fd00:70::10" ]; then
+    si "alma.r07.test está en /etc/hosts con 10.70.0.10 y fd00:70::10, y resuelve a esas dos (medí: los renglones de /etc/hosts, y getent ahostsv4 y ahostsv6)"
+  else
+    no "alma.r07.test resuelve a «${alma:-nada}» y a «$(renglon ALMA6)»; la lección pide 10.70.0.10 y fd00:70::10 (medí: getent ahostsv4 y ahostsv6). Paso 5: los dos renglones de alma en /etc/hosts"
+  fi
+
+  # --- R7.1 · La hora con chrony ------------------------------------------------------------
+  fuente=$(renglon FUENTE); sinc=$(renglon SINC); conf=$(renglon CHRONY_CAMBIO)
+  if [ "${fuente}" = "pool.ntp.org" ] && [ "${sinc}" = "yes" ]; then
+    si "chrony está sincronizado contra una fuente de pool.ntp.org, la que pide la lección (medí: chronyc -N sources, la marcada con ^*, y timedatectl, NTPSynchronized)"
+  elif [ -z "${fuente}" ] && [ "$(renglon SERV_chronyd | cut -d'|' -f2)" != "active" ]; then
+    no "chrony no tiene ninguna fuente elegida porque chronyd no está corriendo (medí: systemctl is-active y chronyc -N sources). Paso 7: arráncalo con sudo systemctl start chronyd, reinicia y vuelve a correr el verifica"
+  elif [ -z "${fuente}" ]; then
+    no "chrony no eligió ninguna fuente en un minuto (medí: chronyc -N sources, ninguna con ^*). Revisa /etc/chrony.conf (paso 6) y que chronyd esté corriendo; si acabas de arrancar, espera un poco y vuelve a correr el verifica"
+  elif [ "${fuente}" != "pool.ntp.org" ]; then
+    no "chrony está sincronizado contra «${fuente}», no contra pool.ntp.org (medí: chronyc -N sources). Paso 6: el renglón pool de /etc/chrony.conf"
+  else
+    no "chrony eligió pool.ntp.org, pero el sistema dice que el reloj no está sincronizado (medí: timedatectl, NTPSynchronized «${sinc}»). Espera un minuto y vuelve a correr el verifica"
+  fi
+  case " $(renglon CHRONY_FUENTES) " in
+    *" pool:pool.ntp.org "*) si "/etc/chrony.conf tiene el renglón «pool pool.ntp.org», el de la lección (medí: los renglones pool y server de /etc/chrony.conf, sin comentarios)" ;;
+    *) no "Los renglones pool y server de /etc/chrony.conf dicen «$(renglon CHRONY_FUENTES | sed 's/ *$//')»; la lección pide pool pool.ntp.org iburst (medí: /etc/chrony.conf, sin comentarios). Paso 6" ;;
+  esac
+  case "${btime}:${conf}" in
+    *[!0-9:]*|:*|*:) no "No pude comparar la fecha de /etc/chrony.conf con el arranque (medí: stat %Z y btime, «${conf}» y «${btime}»)" ;;
+    *) if [ "${conf}" -lt "${btime}" ]; then
+         si "Reiniciaste después del último cambio a /etc/chrony.conf (medí: btime contra su ctime)"
+       else
+         no "/etc/chrony.conf cambió después del arranque de hoy (medí: btime contra su ctime). Paso 7: sudo systemctl reboot"
+       fi ;;
+  esac
+
+  # --- R7.1 · Los servicios: habilitados, activos y arrancados solos -------------------------
+  for s in chronyd NetworkManager sshd; do
+    IFS='|' read -r en act cuando <<< "$(renglon "SERV_${s}")"
+    if [ "${en}" != "enabled" ]; then
+      no "${s} dice «${en:-nada}», no enabled: no arranca solo (medí: systemctl is-enabled). Paso 7: sudo systemctl enable --now ${s}"
+      continue
+    fi
+    if [ "${act}" != "active" ]; then
+      no "${s} está enabled pero «${act:-nada}», no active (medí: systemctl is-active). Paso 7: sudo systemctl start ${s} y mira systemctl status ${s}"
+      continue
+    fi
+    case "${fin}:${cuando}" in
+      0:*) no "El sistema todavía no termina de arrancar, así que no puedo saber si ${s} ya estaba activo cuando terminó (medí: systemctl show, FinishTimestampMonotonic «0»). Espera un poco y vuelve a correr el verifica" ;;
+      *[!0-9:]*|:*|*:|*:0) no "No pude leer cuándo arrancó ${s} (medí: systemctl show, «${cuando}»)" ;;
+      *) if [ "${cuando}" -le "${fin}" ]; then
+           si "${s} está enabled y active, y ya estaba activo cuando terminó el arranque (medí: systemctl is-enabled, is-active, y ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic)"
+         else
+           no "${s} está enabled y active, pero se activó después de que terminó el arranque: se arrancó o se reinició a mano (medí: ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic). Paso 7: reinicia y no lo arranques a mano"
+         fi ;;
+    esac
+  done
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -1311,7 +1627,8 @@ case "${1:-}" in
   04) leccion=04; siguiente=05; shift; verifica_04 "$@" ;;
   05) leccion=05; siguiente=06; shift; verifica_05 "$@" ;;
   06) leccion=06; siguiente=07; shift; verifica_06 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario o bash verifica 06 tu-usuario"; exit 2 ;;
+  07) leccion=07; siguiente=08; shift; verifica_07 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario o bash verifica 07 tu-usuario"; exit 2 ;;
 esac
 
 echo

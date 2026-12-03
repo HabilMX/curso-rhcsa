@@ -43,6 +43,7 @@
 - [04 · Софтуер: dnf, rpm и Flatpak](04-software-dnf-rpm-y-flatpak.md): откъде идва всеки пакет, хранилище с неговия ключ, локален RPM и приложение на Flatpak
 - [05 · Дялове и файлови системи](05-particiones-y-sistemas-de-archivos.md): нов диск с GPT, XFS, ext4, VFAT и swap, монтирани при стартиране по UUID или етикет
 - [06 · LVM: дискове, които растат](06-lvm-discos-que-crecen.md): физически томове, една група и един логически том, който расте със своя XFS без да се демонтира
+- [07 · Мрежа и услуги с nmcli и systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): втора мрежова карта с фиксирани IPv4 и IPv6, името, /etc/hosts, часът с chrony и услуги, които стартират сами
 
 ## Лиценз
 
