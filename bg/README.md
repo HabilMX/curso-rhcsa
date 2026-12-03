@@ -41,6 +41,7 @@
 - [02 · Стартиране, изключване и влизане без парола](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, параметър на GRUB, който остава, и възстановяване на root с `rd.break`
 - [03 · Процеси, производителност и дневници, които не се изтриват](03-procesos-rendimiento-y-bitacoras.md): откриване, забавяне и прекратяване на процес, профил на tuned и журнал, който оцелява след рестартиране
 - [04 · Софтуер: dnf, rpm и Flatpak](04-software-dnf-rpm-y-flatpak.md): откъде идва всеки пакет, хранилище с неговия ключ, локален RPM и приложение на Flatpak
+- [05 · Дялове и файлови системи](05-particiones-y-sistemas-de-archivos.md): нов диск с GPT, XFS, ext4, VFAT и swap, монтирани при стартиране по UUID или етикет
 
 ## Лиценз
 

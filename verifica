@@ -7,6 +7,7 @@
 #   bash verifica 02 tu-usuario     (lección R02)
 #   bash verifica 03 tu-usuario     (lección R03)
 #   bash verifica 04 tu-usuario     (lección R04)
+#   bash verifica 05 tu-usuario     (lección R05)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -40,6 +41,13 @@
 #        de zip en ~/r04 y zip instalado desde ese archivo, Flatpak instalado, el remoto
 #        flathub del sistema con sus firmas, y micro instalado y quitado (el historial de
 #        flatpak). Que actualizaste un paquete no lo ve.
+#   R05: la instantánea antes-r05, que el sistema terminó de arrancar, el disco nuevo (no
+#        el del sistema) con tabla GPT y 4 particiones, XFS, ext4 y VFAT montados en
+#        /r05/xfs, /r05/ext4 y /r05/vfat, cada uno por UUID= o LABEL= en /etc/fstab y montado
+#        solo durante el arranque, que reiniciaste después del último cambio a /etc/fstab, la
+#        swap del disco nuevo activa y en /etc/fstab por UUID o etiqueta, y tu marca en cada
+#        sistema de archivos, escrita antes del reinicio. Que probaste el fstab antes de
+#        reiniciar, y la partición que creaste y borraste en el ejercicio, no los ve.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -877,13 +885,221 @@ verifica_04() {
   esac
 }
 
+# R05 — lo que la lección deja en el disco nuevo. Todo se lee sin sudo: lsblk y findmnt leen
+# lo que el sistema ya sabe de cada disco (tabla de particiones, tipo, UUID y etiqueta);
+# /etc/fstab es 644; swapon --show lee /proc/swaps; systemctl show dice cuándo se montó cada
+# punto; y las marcas son archivos que cualquiera puede leer. Si el servidor apenas arrancó,
+# primero espera hasta 90 segundos a que termine, como en la R02. No ve si probaste el fstab
+# con findmnt --verify y mount -a antes de reiniciar, ni si creaste y borraste la partición
+# del ejercicio: eso es casilla tuya.
+verifica_05() {
+  local usuario="${1:-}" foto disco raiz tabla partes fs punto linea dev tipo padre crudo evaluado
+  local cuando fin btime cambio marca mtime esperado swdev swcrudo swcuando discos
+
+  revisar_usuario 05 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r05' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r05» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r05"
+  fi
+
+  # Por cada punto de montaje: qué está montado ahí (dispositivo, tipo y disco), qué dice
+  # /etc/fstab tal cual y ya traducido a dispositivo, y en qué momento lo montó systemd
+  # contra el momento en que terminó de arrancar. LC_ALL=C: el idioma no cambia nada.
+  entrar "${usuario}" R05 \
+    'echo "R05 entré"
+     export LC_ALL=C
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "RAIZ $(lsblk -nrso NAME,TYPE "$(findmnt -nvo SOURCE /)" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"
+     echo "FIN $(systemctl show -p FinishTimestampMonotonic --value 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "FSTAB_CAMBIO $(stat -c %Z /etc/fstab 2>/dev/null)"
+     for fs in xfs ext4 vfat; do
+       p=/r05/$fs
+       # Si hay montajes encimados, el visible (donde se escribe) es el último.
+       dev=$(findmnt -nvo SOURCE --mountpoint "$p" 2>/dev/null | tail -n 1)
+       tipo=$(findmnt -nvo FSTYPE --mountpoint "$p" 2>/dev/null | tail -n 1)
+       padre=$(lsblk -ndo PKNAME "$dev" 2>/dev/null | head -n 1)
+       echo "MONTA_$fs ${dev:--} ${tipo:--} ${padre:--}"
+       crudo=$(findmnt --fstab -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)
+       eval_=$(findmnt --fstab --evaluate -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)
+       echo "FSTAB_$fs ${crudo:--} ${eval_:--}"
+       u=$(systemd-escape -p --suffix=mount "$p" 2>/dev/null)
+       # systemd conserva la hora de un montaje anterior aunque hoy esté desmontado: solo cuenta si está activo.
+       if [ "$(systemctl show -p ActiveState --value "$u" 2>/dev/null)" = active ]; then
+         echo "CUANDO_$fs $(systemctl show -p ActiveEnterTimestampMonotonic --value "$u" 2>/dev/null)"
+       else echo "CUANDO_$fs 0"; fi
+       if [ -f "$p/marca.txt" ]; then echo "MARCA_$fs $(od -An -tx1 "$p/marca.txt" 2>/dev/null | tr -d " \n") $(stat -c %Z "$p/marca.txt" 2>/dev/null)"; else echo "MARCA_$fs falta"; fi
+     done
+     sw=$(swapon --show=NAME --noheadings --raw 2>/dev/null | grep "^/dev/" | while read -r d; do echo "$d $(lsblk -ndo PKNAME "$d" 2>/dev/null)"; done | tr "\n" ";")
+     echo "SWAP ${sw:--}"
+     # Cada unidad .swap de systemd: a qué dispositivo lleva, si está activa y cuándo se activó.
+     for u in $(systemctl list-units --type=swap --all --plain --no-legend 2>/dev/null | awk "{print \$1}"); do
+       w=$(systemctl show -p What --value "$u" 2>/dev/null)
+       echo "SWAPUNIT $(readlink -f "$w" 2>/dev/null || echo -) $(systemctl show -p ActiveState --value "$u" 2>/dev/null) $(systemctl show -p ActiveEnterTimestampMonotonic --value "$u" 2>/dev/null)"
+     done
+     echo "SWAP_FSTAB $(paste -d " " <(findmnt --fstab -t swap -nvo SOURCE 2>/dev/null) <(findmnt --fstab --evaluate -t swap -nvo SOURCE 2>/dev/null) | tr "\n" ";")"
+     for d in $(lsblk -ndo NAME,TYPE 2>/dev/null | awk "\$2==\"disk\" {print \$1}"); do
+       echo "DISCO $d $(lsblk -ndo PTTYPE "/dev/$d" 2>/dev/null) $(lsblk -nro TYPE "/dev/$d" 2>/dev/null | grep -c "^part$")"
+     done' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero algún servicio falló (medí: systemctl is-system-running, «degraded»). Míralo con: systemctl --failed; si es un montaje de /r05, revisa tu /etc/fstab" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running). Si arrancó en modo de emergencia, mira «Si el arranque se detiene» del paso 6" ;;
+  esac
+
+  # --- R5.1 · El disco nuevo y sus particiones GPT ---------------------------------------
+  raiz=$(renglon RAIZ)
+  # El disco nuevo es el de cualquier montaje de /r05 que no esté en el disco del sistema; si todos
+  # están en el del sistema, se toma ése para poder decirlo.
+  disco=""
+  for fs in xfs ext4 vfat; do
+    padre=$(renglon "MONTA_${fs}" | cut -d' ' -f3)
+    case "${padre}" in
+      ''|-) ;;
+      "${raiz}") [ -z "${disco}" ] && disco="${padre}" ;;
+      *) disco="${padre}"; break ;;
+    esac
+  done
+  linea=""
+  [ -n "${disco}" ] && linea=$(printf '%s\n' "${ADENTRO}" | grep "^DISCO ${disco} " | head -n 1)
+  tabla=$(printf '%s' "${linea}" | cut -d' ' -f3)
+  partes=$(printf '%s' "${linea}" | cut -d' ' -f4)
+  discos=$(printf '%s\n' "${ADENTRO}" | sed -n 's/^DISCO \([^ ]*\) .*/\1/p' | tr '\n' ' ' | sed 's/ $//')
+  if [ -z "${raiz}" ]; then
+    no "No pude saber cuál es el disco del sistema (medí: findmnt / y lsblk), así que no puedo confirmar que tu disco nuevo sea otro"
+    disco=""
+  elif [ -z "${disco}" ]; then
+    no "No encontré ningún sistema de archivos montado en /r05/xfs, /r05/ext4 ni /r05/vfat, así que no sé cuál es tu disco nuevo (medí: findmnt; tus discos son «${discos}»). Pasos 5 y 6"
+  elif [ "${disco}" = "${raiz}" ]; then
+    no "Lo que está en /r05 vive en ${disco}, el mismo disco del sistema (medí: lsblk, el disco de / es «${raiz}»). La lección usa un disco nuevo: paso 1"
+    disco=""
+  elif [ "${tabla}" = "gpt" ] && [ "${partes}" = "4" ]; then
+    si "Tu disco nuevo, ${disco}, no es el del sistema (${raiz}), tiene tabla GPT y 4 particiones (medí: lsblk, PTTYPE y las particiones de ${disco})"
+  elif [ -z "${linea}" ]; then
+    no "${disco} no es un disco entero (medí: lsblk, los discos son «${discos}»). Pasos 3 a 5: las particiones van directo en el disco nuevo"
+  elif [ "${tabla}" != "gpt" ]; then
+    no "El disco ${disco} tiene tabla «${tabla:-ninguna}», no gpt (medí: lsblk -o PTTYPE). Paso 3: sudo parted /dev/${disco} mklabel gpt"
+  else
+    no "El disco ${disco} tiene ${partes:-?} particiones, no 4 (medí: lsblk, las de tipo part). Paso 3: cuatro particiones; si hiciste el ejercicio 1, borra la de prueba"
+  fi
+
+  # --- R5.1 · Cada sistema de archivos: montado, de qué tipo, por UUID o etiqueta --------
+  for fs in xfs ext4 vfat; do
+    punto="/r05/${fs}"
+    read -r dev tipo padre <<< "$(renglon "MONTA_${fs}")"
+    read -r crudo evaluado <<< "$(renglon "FSTAB_${fs}")"
+    if [ -z "${dev}" ] || [ "${dev}" = "-" ]; then
+      no "No hay nada montado en ${punto} (medí: findmnt --mountpoint ${punto}). Pasos 5 y 6"
+      continue
+    fi
+    if [ "${tipo}" = "${fs}" ] && [ -n "${disco}" ] && [ "${padre}" = "${disco}" ] && [ "${padre}" != "${raiz}" ]; then
+      si "${punto} tiene ${fs} y está montado desde ${dev}, una partición del disco nuevo (medí: findmnt y lsblk)"
+    elif [ "${tipo}" != "${fs}" ]; then
+      no "${punto} tiene «${tipo}», no ${fs} (medí: findmnt -o FSTYPE). Paso 4"
+    else
+      no "${punto} está montado desde ${dev}, que no está en el disco nuevo (medí: lsblk, su disco es «${padre}»). Pasos 3 a 5"
+    fi
+    case "${crudo}" in
+      UUID=*|LABEL=*)
+        if [ "${evaluado}" = "${dev}" ]; then
+          si "/etc/fstab monta ${punto} por ${crudo%%=*} (${crudo}) y apunta a ${dev}, lo que está montado (medí: findmnt --fstab y --evaluate)"
+        else
+          no "/etc/fstab dice ${crudo} para ${punto}, pero eso lleva a «${evaluado}», no a ${dev}, lo que está montado (medí: findmnt --fstab --evaluate). Paso 6: copia el UUID o la etiqueta de lsblk -f"
+        fi ;;
+      ''|-) no "/etc/fstab no tiene un renglón para ${punto} (medí: findmnt --fstab). Paso 6" ;;
+      *) no "/etc/fstab monta ${punto} con «${crudo}», no por UUID= ni por LABEL= (medí: findmnt --fstab, el primer campo). Paso 6: un nombre como /dev/sdb1 puede cambiar" ;;
+    esac
+  done
+
+  # --- R5.1 · Se montaron al arrancar ------------------------------------------------------
+  btime=$(renglon BTIME); cambio=$(renglon FSTAB_CAMBIO)
+  case "${btime}:${cambio}" in
+    :*|*:|*[!0-9:]*) no "No pude leer la hora del arranque o la del cambio a /etc/fstab (medí: btime en /proc/stat y el último cambio de /etc/fstab con stat %Z, «${btime}» y «${cambio}»)" ;;
+    *) if [ "${btime}" -gt "${cambio}" ]; then
+         si "Reiniciaste después del último cambio a /etc/fstab (medí: btime en /proc/stat contra el último cambio de /etc/fstab, stat %Z)"
+       else
+         no "/etc/fstab cambió después del arranque de hoy: falta reiniciar para comprobarlo (medí: btime en /proc/stat contra el último cambio de /etc/fstab, stat %Z). Paso 6: sudo systemctl reboot"
+       fi ;;
+  esac
+  fin=$(renglon FIN)
+  for fs in xfs ext4 vfat; do
+    cuando=$(renglon "CUANDO_${fs}")
+    case "${fin}:${cuando}" in
+      0:*) no "El sistema todavía no termina de arrancar, así que no puedo saber si /r05/${fs} se montó al arrancar (medí: systemctl show, FinishTimestampMonotonic «0»). Espera un poco y vuelve a correr el verifica" ;;
+      *:0) no "/r05/${fs} no está montado hoy, así que no se montó al arrancar (medí: systemctl show, ActiveState de su montaje). Paso 6" ;;
+      *[!0-9:]*|:*|*:) no "No pude leer cuándo se montó /r05/${fs} (medí: systemctl show, «${cuando}»)" ;;
+      *) if [ "${cuando}" -le "${fin}" ]; then
+           si "/r05/${fs} se montó solo, durante el arranque (medí: systemctl show, ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic)"
+         else
+           no "/r05/${fs} se montó después de terminar el arranque: a mano, no desde /etc/fstab (medí: systemctl show, ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic). Paso 6: reinicia y no lo montes tú"
+         fi ;;
+    esac
+  done
+
+  # --- R5.1 · La swap ------------------------------------------------------------------------
+  swdev=$(renglon SWAP | tr ';' '\n' | awk -v d="${disco:-x}" '$2==d {print $1; exit}')
+  # Cada renglón swap de /etc/fstab llega como «tal-cual traducido»: se busca el que lleva a esa swap.
+  swcrudo=$(renglon SWAP_FSTAB | tr ';' '\n' | awk -v d="${swdev:-x}" '$2==d {print $1; exit}')
+  if [ -z "${swdev}" ]; then
+    no "No hay una swap activa en el disco nuevo (medí: swapon --show; las activas son «$(renglon SWAP | tr ';' '\n' | awk 'NF && $1!="-" {print $1}' | tr '\n' ' ' | sed 's/ $//')»). Paso 6: agrega el renglón swap a /etc/fstab, pruébalo con sudo swapon -a y reinicia"
+  else
+    si "Hay una swap activa en ${swdev}, del disco nuevo (medí: swapon --show y lsblk)"
+    # Si se activó a mano después del arranque, todas sus unidades llevan esa hora tardía: se toma la mayor.
+    swcuando=$(printf '%s\n' "${ADENTRO}" | awk -v d="${swdev}" '$1=="SWAPUNIT" && $2==d && $3=="active" && $4 ~ /^[0-9]+$/ {if ($4+0>m) {m=$4+0; s=$4}} END {print (s=="" ? 0 : s)}')
+    if [ "${swcuando}" -gt 0 ] 2>/dev/null && [ -n "${fin}" ] && [ "${swcuando}" -le "${fin}" ] 2>/dev/null; then
+      si "La swap de ${swdev} se activó sola, durante el arranque (medí: systemctl show de su unidad .swap, ActiveEnterTimestampMonotonic contra FinishTimestampMonotonic)"
+    else
+      no "La swap de ${swdev} está activa, pero no se activó durante el arranque: la prendiste a mano después, o no pude leer cuándo (medí: systemctl show de su unidad .swap). Paso 6: reinicia sin correr swapon y vuelve a correr el verifica"
+    fi
+    case "${swcrudo}" in
+      UUID=*|LABEL=*) si "/etc/fstab activa esa swap por ${swcrudo%%=*} al arrancar (medí: findmnt --fstab -t swap y --evaluate, «${swcrudo}»)" ;;
+      '') no "/etc/fstab no tiene un renglón swap que lleve a ${swdev} (medí: findmnt --fstab -t swap y --evaluate, «$(renglon SWAP_FSTAB)»). Paso 6: sin ese renglón, la swap no vuelve después de reiniciar" ;;
+      *) no "/etc/fstab activa esa swap con «${swcrudo}», no por UUID= ni por LABEL= (medí: findmnt --fstab -t swap). Paso 6" ;;
+    esac
+  fi
+
+  # --- R5.1 · Las marcas, escritas antes de reiniciar ------------------------------------------
+  for fs in xfs ext4 vfat; do
+    # Una marca solo cuenta si vive en el sistema de archivos del disco nuevo, no en la carpeta vacía de abajo.
+    read -r dev tipo padre <<< "$(renglon "MONTA_${fs}")"
+    if [ -z "${dev}" ] || [ "${dev}" = "-" ] || [ -z "${disco}" ] || [ "${padre}" != "${disco}" ] || [ "${tipo}" != "${fs}" ]; then
+      no "No puedo dar por buena /r05/${fs}/marca.txt: /r05/${fs} no tiene montado ${fs} del disco nuevo (medí: findmnt y lsblk). Pasos 5 y 6"
+      continue
+    fi
+    marca=$(renglon "MARCA_${fs}")
+    # «alma r05 FS⏎» en hexadecimal, como lo escribe echo
+    esperado=$(printf 'alma r05 %s\n' "${fs}" | od -An -tx1 | tr -d ' \n')
+    mtime=${marca##* }
+    case "${marca}" in
+      falta|'') no "No encontré /r05/${fs}/marca.txt (medí: que exista; si /r05/${fs} no está montado, tampoco lo veo). Paso 5" ;;
+      "${esperado} "*)
+        case "${btime}:${mtime}" in
+          *[!0-9:]*|:*|*:) no "No pude comparar la fecha de /r05/${fs}/marca.txt con el arranque (medí: stat y btime, «${mtime}» y «${btime}»)" ;;
+          *) if [ "${mtime}" -lt "${btime}" ]; then
+               si "/r05/${fs}/marca.txt dice «alma r05 ${fs}» y es de antes del reinicio: sobrevivió (medí: od, byte por byte, y su último cambio, stat %Z, contra btime)"
+             else
+               no "/r05/${fs}/marca.txt dice «alma r05 ${fs}», pero la escribiste después del arranque de hoy, así que no prueba que sobrevivió al reinicio (medí: su último cambio, stat %Z, contra btime). Paso 6: reinicia y vuelve a correr el verifica"
+             fi ;;
+        esac ;;
+      *) no "/r05/${fs}/marca.txt no dice exactamente «alma r05 ${fs}» en un renglón (medí: od, byte por byte). Paso 5" ;;
+    esac
+  done
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
   02) leccion=02; siguiente=03; shift; verifica_02 "$@" ;;
   03) leccion=03; siguiente=04; shift; verifica_03 "$@" ;;
   04) leccion=04; siguiente=05; shift; verifica_04 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario o bash verifica 04 tu-usuario"; exit 2 ;;
+  05) leccion=05; siguiente=06; shift; verifica_05 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario o bash verifica 05 tu-usuario"; exit 2 ;;
 esac
 
 echo

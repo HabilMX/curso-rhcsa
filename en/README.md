@@ -41,6 +41,7 @@ Published so far:
 - [02 · Booting, shutting down and getting in without a password](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, a GRUB parameter that stays and recovering root with `rd.break`
 - [03 · Processes, performance and logs that are not erased](03-procesos-rendimiento-y-bitacoras.md): finding, slowing down and ending a process, a tuned profile and a journal that survives the reboot
 - [04 · Software: dnf, rpm and Flatpak](04-software-dnf-rpm-y-flatpak.md): where each package comes from, a repository with its key, a local RPM and a Flatpak application
+- [05 · Partitions and file systems](05-particiones-y-sistemas-de-archivos.md): a new disk with GPT, XFS, ext4, VFAT and swap, mounted at boot by UUID or label
 
 ## License
 

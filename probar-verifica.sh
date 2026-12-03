@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00, 01, 02, 03 y 04 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 05 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -411,12 +411,95 @@ ARGUMENTOS_CASO="04 -l" \
 caso "R04 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info04}" "$(adentro04)"
 ARGUMENTOS_CASO="04" \
 caso "R04 sin usuario"           2 "Uso: bash verifica 04 tu-usuario"       "${bueno_info}" "$(adentro04)"
+# --- R05: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R05 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba, después de reiniciar (los UUID son los de esa corrida).
+adentro05() {  # adentro05 [sed sobre la salida buena]
+  printf '%s\n' 'R05 entré' 'ESTADO running' 'RAIZ sda' 'FIN 24100481' 'BTIME 1796304377' 'FSTAB_CAMBIO 1796304334' \
+    'MONTA_xfs /dev/sdb1 xfs sdb' 'FSTAB_xfs UUID=1548736b-ff17-4239-8d09-f59cb5ccf30b /dev/sdb1' 'CUANDO_xfs 14621114' \
+    'MARCA_xfs 616c6d6120723035207866730a 1796304318' \
+    'MONTA_ext4 /dev/sdb2 ext4 sdb' 'FSTAB_ext4 UUID=18bcff42-17bb-4ae9-86c4-0d632ea45da9 /dev/sdb2' 'CUANDO_ext4 14639121' \
+    'MARCA_ext4 616c6d612072303520657874340a 1796304318' \
+    'MONTA_vfat /dev/sdb3 vfat sdb' 'FSTAB_vfat LABEL=R05VFAT /dev/sdb3' 'CUANDO_vfat 14613090' \
+    'MARCA_vfat 616c6d612072303520766661740a 1796304318' \
+    'SWAP /dev/dm-1 ;/dev/sdb4 sdb;' \
+    'SWAPUNIT /dev/dm-1 active 9110273' 'SWAPUNIT /dev/sdb4 active 14590000' 'SWAPUNIT /dev/sdb4 active 14590000' \
+    'SWAP_FSTAB UUID=6018d7d7-bc19-4b8f-b8f2-6cad47d44266 /dev/mapper/almalinux-swap;UUID=873dac7b-7fe9-49e7-8221-67687ded9c0c /dev/sdb4;' \
+    'DISCO sda gpt 3' 'DISCO sdb gpt 4' | sed "${1:-}"
+}
+info05="${bueno_info}
+SnapshotName-1=\"antes-r05\"
+SnapshotUUID-1=\"5\""
+caso05() { ARGUMENTOS_CASO="05 alumna" caso "$@"; }
+caso05 "R05 todo bien"                0 "Lección R05: todo en verde"      "${info05}" "$(adentro05)"
+caso05 "R05 con líneas de Windows"    0 "Lección R05: todo en verde"      "$(printf '%s\n' "${info05}" | sed 's/$/\r/')" "$(adentro05 's/$/\r/')"
+caso05 "R05 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia '/^Snapshot/d;/^CurrentSnapshot/d')" "$(adentro05)"
+caso05 "R05 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info05}" ""
+caso05 "R05 contesta el guion de la R04" 1 "No pude entrar por SSH"       "${info05}" "$(adentro04)"
+caso05 "R05 antes-r05 en verde"       0 "Existe la instantánea «antes-r05»" "${info05}" "$(adentro05)"
+caso05 "R05 sin antes-r05"            1 "No existe la instantánea «antes-r05»" "${bueno_info}" "$(adentro05)"
+caso05 "R05 con antes-r05-2"          0 "Existe la instantánea «antes-r05-2»" "$(printf '%s\n' "${info05}" | sed 's/"antes-r05"/"antes-r05-2"/')" "$(adentro05)"
+caso05 "R05 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info05}" "$(adentro05)"
+caso05 "R05 modo de emergencia"       1 "El sistema dice «maintenance»"   "${info05}" "$(adentro05 's/^ESTADO .*/ESTADO maintenance/')"
+caso05 "R05 arranque sin terminar"    1 "no terminó de arrancar en 90 segundos" "${info05}" "$(adentro05 's/^ESTADO .*/ESTADO /')"
+caso05 "R05 arranque degradado: aviso" 0 "algún servicio falló"           "${info05}" "$(adentro05 's/^ESTADO .*/ESTADO degraded/')"
+caso05 "R05 disco nuevo en verde"     0 "Tu disco nuevo, sdb, no es el del sistema (sda), tiene tabla GPT y 4 particiones" "${info05}" "$(adentro05)"
+caso05 "R05 todo en el disco del sistema" 1 "el mismo disco del sistema"  "${info05}" "$(adentro05 's/^RAIZ .*/RAIZ sdb/')"
+caso05 "R05 disco con tabla dos"      1 "tiene tabla «dos», no gpt"       "${info05}" "$(adentro05 's/^DISCO sdb gpt/DISCO sdb dos/')"
+caso05 "R05 disco con 5 particiones"  1 "tiene 5 particiones, no 4"       "${info05}" "$(adentro05 's/^DISCO sdb gpt 4/DISCO sdb gpt 5/')"
+caso05 "R05 nada montado en /r05"     1 "no sé cuál es tu disco nuevo"    "${info05}" "$(adentro05 's/^MONTA_\([a-z0-9]*\) .*/MONTA_\1 - - -/')"
+caso05 "R05 xfs montado en verde"     0 "/r05/xfs tiene xfs y está montado desde /dev/sdb1" "${info05}" "$(adentro05)"
+caso05 "R05 ext4 montado en verde"    0 "/r05/ext4 tiene ext4 y está montado desde /dev/sdb2" "${info05}" "$(adentro05)"
+caso05 "R05 vfat montado en verde"    0 "/r05/vfat tiene vfat y está montado desde /dev/sdb3" "${info05}" "$(adentro05)"
+caso05 "R05 xfs sin montar"           1 "No hay nada montado en /r05/xfs" "${info05}" "$(adentro05 's/^MONTA_xfs .*/MONTA_xfs - - -/')"
+caso05 "R05 ext4 sin montar"          1 "No hay nada montado en /r05/ext4" "${info05}" "$(adentro05 's/^MONTA_ext4 .*/MONTA_ext4 - - -/')"
+caso05 "R05 vfat sin montar"          1 "No hay nada montado en /r05/vfat" "${info05}" "$(adentro05 's/^MONTA_vfat .*/MONTA_vfat - - -/')"
+caso05 "R05 ext4 donde va xfs"        1 "/r05/xfs tiene «ext4», no xfs"   "${info05}" "$(adentro05 's/^MONTA_xfs \/dev\/sdb1 xfs/MONTA_xfs \/dev\/sdb1 ext4/')"
+caso05 "R05 xfs donde va ext4"        1 "/r05/ext4 tiene «xfs», no ext4"  "${info05}" "$(adentro05 's/^MONTA_ext4 \/dev\/sdb2 ext4/MONTA_ext4 \/dev\/sdb2 xfs/')"
+caso05 "R05 ext4 donde va vfat"       1 "/r05/vfat tiene «ext4», no vfat" "${info05}" "$(adentro05 's/^MONTA_vfat \/dev\/sdb3 vfat/MONTA_vfat \/dev\/sdb3 ext4/')"
+caso05 "R05 vfat desde otro disco"    1 "que no está en el disco nuevo"   "${info05}" "$(adentro05 's/^MONTA_vfat .*/MONTA_vfat \/dev\/sdc1 vfat sdc/')"
+caso05 "R05 fstab por UUID en verde"  0 "/etc/fstab monta /r05/xfs por UUID" "${info05}" "$(adentro05)"
+caso05 "R05 fstab por LABEL en verde" 0 "/etc/fstab monta /r05/vfat por LABEL" "${info05}" "$(adentro05)"
+caso05 "R05 fstab de xfs por /dev/sdb1" 1 "no por UUID= ni por LABEL="    "${info05}" "$(adentro05 's/^FSTAB_xfs .*/FSTAB_xfs \/dev\/sdb1 \/dev\/sdb1/')"
+caso05 "R05 fstab de ext4 por /dev/sdb2" 1 "monta /r05/ext4 con «/dev/sdb2»" "${info05}" "$(adentro05 's/^FSTAB_ext4 .*/FSTAB_ext4 \/dev\/sdb2 \/dev\/sdb2/')"
+caso05 "R05 fstab sin renglón de vfat" 1 "/etc/fstab no tiene un renglón para /r05/vfat" "${info05}" "$(adentro05 's/^FSTAB_vfat .*/FSTAB_vfat - -/')"
+caso05 "R05 fstab con UUID de otro"   1 "pero eso lleva a «-», no a /dev/sdb1" "${info05}" "$(adentro05 's/^FSTAB_xfs .*/FSTAB_xfs UUID=1548736c-ff17-4239-8d09-f59cb5ccf30b -/')"
+caso05 "R05 reinicio después de fstab en verde" 0 "Reiniciaste después del último cambio a /etc/fstab" "${info05}" "$(adentro05)"
+caso05 "R05 fstab cambió sin reiniciar" 1 "falta reiniciar para comprobarlo" "${info05}" "$(adentro05 's/^FSTAB_CAMBIO .*/FSTAB_CAMBIO 1796304400/')"
+caso05 "R05 fecha de fstab ilegible"  1 "No pude leer la hora del arranque o la del cambio a /etc/fstab" "${info05}" "$(adentro05 's/^FSTAB_CAMBIO .*/FSTAB_CAMBIO /')"
+caso05 "R05 montado al arrancar en verde" 0 "/r05/ext4 se montó solo, durante el arranque" "${info05}" "$(adentro05)"
+caso05 "R05 xfs montado a mano"       1 "/r05/xfs se montó después de terminar el arranque" "${info05}" "$(adentro05 's/^CUANDO_xfs .*/CUANDO_xfs 99999999/')"
+caso05 "R05 arranque sin terminar"     1 "El sistema todavía no termina de arrancar, así que no puedo saber si /r05/xfs" "${info05}" "$(adentro05 's/^FIN .*/FIN 0/')"
+caso05 "R05 vfat desmontado: sin verde de arranque" 1 "❌ /r05/vfat no está montado hoy, así que no se montó al arrancar" "${info05}" "$(adentro05 's/^CUANDO_vfat .*/CUANDO_vfat 0/;s/^MONTA_vfat .*/MONTA_vfat - - -/')"
+caso05 "R05 swap activada al arrancar" 0 "✅ La swap de /dev/sdb4 se activó sola, durante el arranque" "${info05}" "$(adentro05)"
+caso05 "R05 swap prendida a mano después" 1 "❌ La swap de /dev/sdb4 está activa, pero no se activó durante el arranque" "${info05}" "$(adentro05 's/^SWAPUNIT \/dev\/sdb4 .*/SWAPUNIT \/dev\/sdb4 active 99999999/')"
+caso05 "R05 swap sin unidad de systemd" 1 "❌ La swap de /dev/sdb4 está activa, pero no se activó durante el arranque" "${info05}" "$(adentro05 '/^SWAPUNIT \/dev\/sdb4/d')"
+caso05 "R05 todo en el disco del sistema: sin verdes de montaje" 1 "❌ /r05/xfs está montado desde /dev/sda4, que no está en el disco nuevo" "${info05}" "$(adentro05 's/^MONTA_\([a-z0-9]*\) \/dev\/sdb\([0-9]\) \([a-z0-9]*\) sdb/MONTA_\1 \/dev\/sda\2 \3 sda/;s/^MONTA_xfs \/dev\/sda1/MONTA_xfs \/dev\/sda4/')"
+caso05 "R05 xfs en el sistema, el resto en el disco nuevo" 1 "❌ /r05/xfs está montado desde /dev/sda4, que no está en el disco nuevo" "${info05}" "$(adentro05 's/^MONTA_xfs .*/MONTA_xfs \/dev\/sda4 xfs sda/')"
+caso05 "R05 sin disco del sistema"    1 "No pude saber cuál es el disco del sistema" "${info05}" "$(adentro05 's/^RAIZ .*/RAIZ /')"
+caso05 "R05 marca en la carpeta sin montar" 1 "❌ No puedo dar por buena /r05/vfat/marca.txt" "${info05}" "$(adentro05 's/^MONTA_vfat .*/MONTA_vfat - - -/')"
+caso05 "R05 marca en verde solo montada" 0 "✅ /r05/xfs/marca.txt dice «alma r05 xfs»" "${info05}" "$(adentro05)"
+caso05 "R05 vfat con hora ilegible"   1 "No pude leer cuándo se montó /r05/vfat" "${info05}" "$(adentro05 's/^CUANDO_vfat .*/CUANDO_vfat x/')"
+caso05 "R05 swap en verde"            0 "Hay una swap activa en /dev/sdb4, del disco nuevo" "${info05}" "$(adentro05)"
+caso05 "R05 sin swap en el disco nuevo" 1 "No hay una swap activa en el disco nuevo" "${info05}" "$(adentro05 's/^SWAP .*/SWAP \/dev\/dm-1 ;/')"
+caso05 "R05 swap en fstab en verde"   0 "/etc/fstab activa esa swap por UUID al arrancar" "${info05}" "$(adentro05)"
+caso05 "R05 swap en fstab por /dev/sdb4" 1 "activa esa swap con «/dev/sdb4»" "${info05}" "$(adentro05 's/UUID=873dac7b-7fe9-49e7-8221-67687ded9c0c \/dev\/sdb4/\/dev\/sdb4 \/dev\/sdb4/')"
+caso05 "R05 swap fuera de fstab"      1 "no tiene un renglón swap que lleve a /dev/sdb4" "${info05}" "$(adentro05 's/UUID=873dac7b-7fe9-49e7-8221-67687ded9c0c \/dev\/sdb4;//')"
+caso05 "R05 marcas en verde"          0 "/r05/vfat/marca.txt dice «alma r05 vfat» y es de antes del reinicio" "${info05}" "$(adentro05)"
+caso05 "R05 sin marca en xfs"         1 "No encontré /r05/xfs/marca.txt"  "${info05}" "$(adentro05 's/^MARCA_xfs .*/MARCA_xfs falta/')"
+caso05 "R05 marca de ext4 con otro texto" 1 "/r05/ext4/marca.txt no dice exactamente «alma r05 ext4»" "${info05}" "$(adentro05 's/^MARCA_ext4 [0-9a-f]* /MARCA_ext4 616c6d610a /')"
+caso05 "R05 marca de vfat escrita hoy" 1 "la escribiste después del arranque de hoy" "${info05}" "$(adentro05 's/^MARCA_vfat \([0-9a-f]*\) .*/MARCA_vfat \1 1796304500/')"
+caso05 "R05 marca con fecha ilegible" 1 "No pude comparar la fecha de /r05/xfs/marca.txt" "${info05}" "$(adentro05 's/^MARCA_xfs \([0-9a-f]*\) .*/MARCA_xfs \1 x/')"
+ARGUMENTOS_CASO="05 -l" \
+caso "R05 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info05}" "$(adentro05)"
+ARGUMENTOS_CASO="05" \
+caso "R05 sin usuario"           2 "Uso: bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro05)"
 ARGUMENTOS_CASO="99 alumna" \
-caso "lección que no existe"     2 "bash verifica 04 tu-usuario"       "${bueno_info}" "$(adentro)"
+caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
 caso "puerto de prueba no numérico" 2 "no es un número"                     "${bueno_info}" "$(adentro)"
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 215 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 304 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))
