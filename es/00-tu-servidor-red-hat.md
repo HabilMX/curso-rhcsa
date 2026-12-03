@@ -16,8 +16,8 @@
 idioma puestos por ti, a la que entras por SSH, y una instantánea `limpia` para volver cuando algo salga mal. Las
 trece lecciones que siguen se practican aquí.
 
-**Idea nueva de esta lección (la única que se evalúa):** el instalador de la familia Red Hat te entrega un servidor
-que funciona, con dos valores por omisión que en este curso cambias: se llama `localhost` y contesta en inglés.
+**Idea nueva de esta lección (se evalúa en R0.2):** la instalación mínima de AlmaLinux te entrega un servidor
+que funciona, con dos valores por omisión que en este curso cambias: se presenta como `localhost` (no trae nombre propio) y contesta en inglés.
 Ponerle nombre e idioma es parte de dejarlo listo, y se comprueba en una sesión nueva, no se supone.
 
 **En qué orden va:** bajas la imagen y compruebas su huella (paso 1), creas la máquina virtual (paso 2), instalas
@@ -37,7 +37,7 @@ Entra al primero. El indicador dice `[alumna@localhost ~]$`. Entra al segundo: `
 Abre tres ventanas para revisar la configuración y, a los diez minutos, ya no sabe en cuál de las tres está.
 Escribe un comando que borra una carpeta de pruebas. Lo escribe en la ventana equivocada.
 
-Nadie le mintió: los tres servidores funcionaban. Tenían red, SSH y SELinux encendido. Lo que no tenían era lo que
+Nadie le mintió: los tres servidores funcionaban. Tenían red, SSH y SELinux (la capa de seguridad de la familia Red Hat) encendido. Lo que no tenían era lo que
 el instalador no pone solo: **un nombre que diga cuál es cuál**.
 
 En esta lección instalas el tuyo, y antes de tocar nada importante, lo terminas: le pones nombre, lo pones a
@@ -51,7 +51,7 @@ contestar en español y compruebas las dos cosas.
 
 - Lo mismo que en la lección 00 de «Sysadmin en Linux»: **VirtualBox 7.2**, una computadora con **8 GB de memoria
   o más** y **unos 30 GB libres** en disco. Es una estimación del curso, no un mínimo medido: la máquina virtual usa
-  2 GB de memoria y crece hasta 20 GB de disco, y la imagen de instalación pesa 1.6 GB.
+  2 GB de memoria y crece hasta 20 GB de disco, y la imagen de instalación pesa 1.6 GB. Cada instantánea ocupa espacio aparte en tu disco, así que deja margen.
 - Conexión a internet para la descarga.
 - Tu máquina virtual `servidor` de Ubuntu **puede quedarse**: esta se llama `alma` y usa otro puerto (2223 en lugar de
   2222), así que no chocan. No las enciendas a la vez si tu computadora tiene 8 GB.
@@ -76,8 +76,8 @@ el idioma y restaurar la instantánea. Llevan el letrero **Predice**.
 **Cómo entra la IA aquí.** Igual que en «Sysadmin en Linux»: primero predices, haces y lees la pantalla. Una IA te
 puede ayudar a **interpretar** un mensaje, pero los comandos con el letrero **Predice** se escriben a mano.
 
-**Cuánto tiempo:** unos 45 minutos la primera vez, casi todo esperando la descarga (estimado; lo ajustamos con la
-primera generación de alumnos).
+**Cuánto tiempo:** unos 45 minutos la primera vez, casi todo esperando la descarga.
+Es un estimado: la descarga puede cambiarlo.
 
 ---
 
@@ -98,8 +98,8 @@ conjunto de instrucciones más nuevo (el que se llama **x86-64-v3**). AlmaLinux 
 procesadores anteriores sigan teniendo un sistema con actualizaciones. Si tu PC tiene varios años y la imagen
 `x86_64` no arranca, prueba la `x86_64_v2` (sin medir todavía en PC).
 
-**Comprueba la huella.** En la misma carpeta está el archivo `CHECKSUM` con la huella de cada imagen. Saca la de la
-tuya:
+**Comprueba la huella.** En la misma carpeta está el archivo `CHECKSUM` con la huella de cada imagen. Abre la terminal en la carpeta donde quedó
+la descarga (por ejemplo, `cd ~/Downloads`) y saca la de la tuya:
 
 ```bash
 shasum -a 256 AlmaLinux-10.3-aarch64-minimal.iso     # [Mac]
@@ -110,7 +110,8 @@ sha256sum AlmaLinux-10.3-x86_64-minimal.iso          # [Linux]
 Get-FileHash AlmaLinux-10.3-x86_64-minimal.iso       # [Windows], en PowerShell
 ```
 
-Búscala en `CHECKSUM`: tiene que estar **idéntica, letra por letra**, en el renglón de tu imagen. En la Mac de la
+Búscala en `CHECKSUM`: tiene que estar **idéntica, letra por letra**, en el renglón de tu imagen (`Get-FileHash` la
+muestra en mayúsculas y `CHECKSUM` en minúsculas: valen igual). En la Mac de la
 prueba la imagen pesó 1,618,739,200 bytes y su huella coincidió con la del archivo `CHECKSUM` oficial.
 
 ---
@@ -125,7 +126,7 @@ si un nombre no coincide en tu sistema, busca el campo que hace lo mismo y, ante
 | Nombre | `alma` | Lo vas a escribir en los comandos; corto y distinto de `servidor` |
 | Imagen ISO | La que bajaste en el paso 1 | Es el disco de instalación |
 | Tipo y versión | Linux, **Red Hat 10.x (64-bit)** (**[Mac]** «Red Hat 10.x (ARM 64-bit)») | AlmaLinux es de la familia Red Hat |
-| Instalación desatendida | **Desmarcada** | Vas a recorrer el instalador tú |
+| Instalación desatendida | **Desmarcada** (si la casilla es la de omitirla, *Skip Unattended Installation*, márcala) | Vas a recorrer el instalador tú |
 | Memoria | **2048 MB** | |
 | Procesadores | **2** | |
 | EFI | **Activado** | Es la configuración medida |
@@ -133,7 +134,7 @@ si un nombre no coincide en tu sistema, busca el campo que hace lo mismo y, ante
 
 Presiona **Terminar** y no la arranques todavía. En **Red → Adaptador 1** tiene que decir **NAT**.
 
-**El reenvío de puerto para SSH, ahora al 2223.** Con la máquina virtual **apagada**, en la terminal de tu
+**El reenvío de puerto para SSH, ahora al 2223.** Con la máquina virtual **apagada** (en **[Windows]**, desde *Git Bash*), en la terminal de tu
 computadora:
 
 ```bash
@@ -145,6 +146,9 @@ VBoxManage modifyvm alma --natpf1 "guestssh,tcp,127.0.0.1,2223,,22"
 
 > **[Mac]** Si contesta `command not found: VBoxManage`, usa la ruta completa:
 > `/Applications/VirtualBox.app/Contents/MacOS/VBoxManage`.
+>
+> **[Windows]** En *Git Bash*, si no lo encuentra, usa la ruta completa entre comillas:
+> `"/c/Program Files/Oracle/VirtualBox/VBoxManage.exe"`. Sin medir todavía en Windows.
 
 ---
 
@@ -158,10 +162,13 @@ virtual de 20 GB) y luego instala, y tarda más. Como ya comprobaste la huella d
 con la flecha a **Install AlmaLinux 10.3** y presionar **Enter** para ahorrar tiempo. Dejar la prueba también vale.
 
 **2. Idioma.** Anaconda sí tiene ratón. Elige **Español** a la izquierda y **Español (México)** a la derecha (o el
-de tu país), y **Continuar**. En la prueba, el teclado cambió solo a **latam** (lo ves arriba a la derecha). Si tu
-teclado no es latinoamericano, lo cambias en **Teclado**.
+de tu país), y **Continuar**. En la prueba, el teclado cambió solo a **latam** (lo ves arriba a la derecha). **El teclado es el de tu
+teclado físico, no el de tu idioma:** si no es latinoamericano, cámbialo en **Teclado** antes de crear tu usuario,
+porque la contraseña no se ve al escribirla.
 
-> **[Búlgaro]** Anaconda sí trae búlgaro (**Български**) en la lista.
+> **[Búlgaro]** Anaconda sí trae búlgaro (**Български**) en la lista. Si lo eliges, revisa en **Teclado** que
+> también tengas uno latino, para escribir tu usuario y los comandos; el idioma que pones en el paso 5 sigue siendo el
+> español.
 
 **3. El resumen.** Es una pantalla con iconos en cuatro grupos. Abajo, una franja naranja dice que faltan cosas: son
 las que tienen un aviso. Hay dos:
@@ -186,7 +193,8 @@ Presiona **Comenzar la instalación**.
 disco de instalación para que no vuelva a arrancar el instalador: en el menú de la ventana, **Dispositivos →
 Unidades ópticas → Quitar disco de la unidad virtual**. Luego **Reiniciar sistema**. (En la prueba el disco se
 sacó con un comando de `VBoxManage`, no con este menú. Si en tu versión se llama distinto, busca en **Dispositivos**
-la opción para quitar el disco.)
+la opción para quitar el disco. Si VirtualBox avisa que el disco está en uso y te ofrece forzar el
+desmontaje, acéptalo: la instalación ya terminó.)
 
 En la prueba, del reinicio a la pantalla de entrada pasaron **unos 36 segundos**:
 
@@ -209,8 +217,10 @@ En la terminal de **tu computadora**:
 ssh -p 2223 alumna@127.0.0.1
 ```
 
-La primera vez te pregunta si confías en la huella del servidor. Escribe `yes` solo si dice `127.0.0.1`, puerto
-`2223`, y acabas de crear esta máquina virtual. Luego, tu contraseña.
+La primera vez te pregunta si confías en la huella del servidor: la de su llave de SSH, que no es la huella de la
+imagen del paso 1. Escribe `yes` solo si dice `127.0.0.1`, puerto `2223`, y acabas de crear esta máquina virtual:
+en tu laboratorio basta, porque no hay nadie más en medio. En un servidor de trabajo, la huella se compara antes por
+otra vía, y si SSH avisa que cambió, no se acepta a ciegas. Luego, tu contraseña. Si tu usuario no es `alumna`, cámbialo en el comando.
 
 Pregúntale quién es:
 
@@ -225,9 +235,9 @@ del paso 2: entraste a `127.0.0.1`, puerto `2223`.
 
 | Lo que ves | Lo más probable |
 |---|---|
-| `Connection refused` | La máquina virtual todavía está arrancando: espera un minuto |
-| `Connection timed out` | Falta el reenvío del paso 2 (se pone con la máquina virtual apagada) |
-| `Permission denied` | Usuario o contraseña; el usuario va en minúsculas |
+| `Connection refused` | La máquina virtual está apagada, o falta el reenvío del paso 2 (se pone con la máquina virtual apagada) |
+| `Connection closed`, `Connection reset` o `Connection timed out` | La máquina virtual todavía está arrancando: espera un minuto |
+| `Permission denied` | Usuario o contraseña; el usuario va en minúsculas. Si el teclado del instalador no era el tuyo, la contraseña quedó escrita con otras teclas: es la causa más común |
 
 A diferencia de Ubuntu, aquí no hay casilla de SSH que se te pueda olvidar: en la prueba, la instalación mínima de
 AlmaLinux 10.3 dejó el servidor de SSH instalado y encendido. Lo acabas de comprobar al entrar.
@@ -297,6 +307,10 @@ ls /noexiste
 `hostname` dice `alma`, y `ls` contesta `No existe el fichero o el directorio`. El indicador ahora dice
 `[alumna@alma ~]$`: con nombres claros, distinguir tus ventanas es más fácil.
 
+Si `ls` sigue en inglés pero `localectl status` dice `es_MX.UTF-8`, tu configuración está bien: tu computadora le
+está mandando su propio idioma al servidor. Pasa en Mac y en muchos Linux cuando no están en español. Entra con
+`ssh -F /dev/null -p 2223 alumna@127.0.0.1` y repite.
+
 Mira también qué cosas sí dejó listas el instalador:
 
 ```bash
@@ -316,7 +330,7 @@ Igual que con Ubuntu, pero con `alma`. Toma la foto con la máquina virtual ence
 VBoxManage snapshot alma take limpia --description "Recién instalada, con nombre e idioma"
 ```
 
-Rompe algo a propósito, por SSH:
+Crea un archivo desechable, por SSH:
 
 ```bash
 echo "esto no debería sobrevivir" > ~/prueba.txt
@@ -343,8 +357,8 @@ VBoxManage startvm alma --type gui
 
 En la prueba, `sudo systemctl poweroff` apagó la máquina virtual, y unos 8 segundos después de arrancarla otra vez
 ya se podía entrar por SSH. (El botón de apagado de VirtualBox, `acpipowerbutton`, no la apagó en la prueba: por eso
-se apaga desde adentro.) Como tomaste `limpia` con la máquina encendida, al arrancar puede seguir desde el momento de
-la foto. Entra y busca:
+se apaga desde adentro.) Como tomaste `limpia` con la máquina encendida, VirtualBox guardó también su memoria, así que
+al arrancar sigue desde el momento de la foto. Entra otra vez por SSH y busca:
 
 ```bash
 ls ~
@@ -352,6 +366,9 @@ hostname
 ```
 
 `prueba.txt` ya no existe, y el equipo **sigue** llamándose `alma`: la foto se tomó después del paso 5.
+
+> ⚠️ **Restaurar descarta todo lo que cambiaste después de la foto**, no solo `prueba.txt`: archivos, paquetes y
+> configuración. Antes de regresar a una instantánea en las lecciones que siguen, toma otra con lo que quieras conservar.
 
 ---
 
@@ -392,8 +409,8 @@ bash verifica 00 tu-usuario
 ```
 
 El `verifica` no cambia tu configuración ni tus archivos: abre una sesión de SSH para leer, y como cualquier
-entrada, queda en las bitácoras del servidor. Revisa primero, si VirtualBox es la versión 7.2 (si es otra, te avisa
-sin ponerlo en rojo), que la máquina virtual `alma` exista, esté en NAT con el reenvío de
+entrada, queda en las bitácoras del servidor. Primero mira la versión de VirtualBox (si no es la 7.2, te avisa
+sin ponerlo en rojo) y revisa que la máquina virtual `alma` exista, esté en NAT con el reenvío de
 `127.0.0.1:2223` al 22, encendida y con el cable conectado, y que tenga la instantánea `limpia`. Luego entra **una
 vez** por SSH (te pide tu contraseña) y mira, sin `sudo`: que sea AlmaLinux 10, el nombre del equipo, el idioma, que
 estés en `wheel`, que SELinux esté en `Enforcing` y que `prueba.txt` no exista. Solo entra si tu computadora ya
@@ -416,9 +433,9 @@ con el verde. Lo que el `verifica` no puede ver lo marcas tú:
 | Ves | Causa probable | Qué haces |
 |---|---|---|
 | Vuelve a salir el instalador después de reiniciar | El disco de instalación seguía puesto | Apaga, quita el disco (Dispositivos → Unidades ópticas) y arranca otra vez |
-| `sudo` dice que tu usuario no está en el archivo *sudoers* | No marcaste la casilla del grupo `wheel` en el paso 3 | Lo más corto en una máquina nueva: borra `alma` y repite desde el paso 2 |
-| `ls /noexiste` sigue en inglés | Lo probaste en la misma sesión, o falta el paquete | Sal con `exit`, entra otra vez; si sigue, revisa `rpm -q glibc-langpack-es` |
-| `REMOTE HOST IDENTIFICATION HAS CHANGED` | Recreaste la máquina virtual | Escribe `no` y ve a la nota de abajo de esta tabla |
+| `sudo` dice que tu usuario no está en el archivo *sudoers* | No marcaste la casilla del grupo `wheel` en el paso 3 | Si la máquina es nueva y no tiene nada que quieras conservar, lo más corto es borrar `alma` y repetir desde el paso 2. Antes de borrar, confirma en VirtualBox que el nombre sea exactamente `alma`, no `servidor`. Si ya tiene trabajo tuyo, no la borres |
+| `ls /noexiste` sigue en inglés | Lo probaste en la misma sesión, falta el paquete, o tu computadora le manda su propio idioma por SSH (en Mac y en muchos Linux pasa por omisión) | Sal con `exit` y entra otra vez; si sigue, revisa que el paquete esté instalado con `rpm -q glibc-langpack-es` y entra sin mandar tu idioma: `ssh -F /dev/null -p 2223 tu-usuario@127.0.0.1` |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | Recreaste la máquina virtual | SSH corta la conexión sin preguntarte nada: ve a la nota de abajo de esta tabla |
 
 **Si la huella cambió porque recreaste la máquina virtual.** Este comando borra algo de **tu** computadora: la huella
 guardada de `[127.0.0.1]:2223` en tu archivo `known_hosts`. No toca la máquina virtual. Primero mira qué hay:
@@ -446,7 +463,8 @@ La próxima vez que entres, SSH te pregunta otra vez si confías en la huella, c
 2. **Predice y comprueba** (sin IA). Escribe primero qué crees que contesta `sudo dnf install glibc-langpack-es` si
    lo corres **otra vez**. Córrelo y compara.
 3. **Una foto con nombre** (sin IA). Toma una instantánea `antes-del-ejercicio`, cambia el nombre del equipo a `prueba`,
-   comprueba con `hostname` y regresa a `antes-del-ejercicio`. Escribe qué nombre tiene el equipo al final y por qué.
+   comprueba con `hostname`, apaga desde adentro (`sudo systemctl poweroff`), regresa a `antes-del-ejercicio` y
+   arráncala otra vez. Escribe qué nombre tiene el equipo al final y por qué.
 
 **Repaso** (sin IA). Para cada situación escribe qué harías **en AlmaLinux** y una razón de una oración. Pasas si aciertas 4
 de 5 y cada razón nombra la diferencia de familia que decide.
@@ -466,7 +484,7 @@ la ventana equivocada, y comprobar en una sesión nueva evita creer que algo que
 
 Lo que te llevas de aquí:
 
-- El instalador entrega un servidor que funciona, **no uno terminado**: nombre e idioma los pones tú.
+- La instalación mínima entrega un servidor que funciona, **no uno terminado**: nombre e idioma los pones tú.
 - `hostnamectl` y `localectl` cambian y muestran el nombre y el idioma; la prueba es una **sesión nueva**.
 - En la familia Red Hat, `sudo` es para el grupo **`wheel`** y los paquetes se instalan con **`dnf`**.
 - SELinux viene encendido. Se deja así.
@@ -508,18 +526,83 @@ lugar de quitarlo.
 
 ## Fuentes de la lección
 
-1. Red Hat, página oficial del examen EX200 (RHCSA): se basa en Red Hat Enterprise Linux 10.
-   https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam
-2. AlmaLinux, «AlmaLinux OS 10 - usability without compromising compatibility», 27 de mayo de 2025: compatible con
-   RHEL 10.0; arquitecturas x86_64, x86_64_v2 y aarch64; «Red Hat will only support x86-64-v3 and higher».
-   https://almalinux.org/blog/2025-05-27-welcoming-almalinux-10/
-3. AlmaLinux, carpetas de imágenes de la versión 10.3 con su archivo `CHECKSUM`:
-   https://repo.almalinux.org/almalinux/10/isos/aarch64/ , https://repo.almalinux.org/almalinux/10/isos/x86_64/ y
-   https://repo.almalinux.org/almalinux/10/isos/x86_64_v2/
-4. Red Hat, comunicado de prensa del 20 de mayo de 2025: RHEL 10 disponible, y sin costo con los programas de Red Hat
-   Developer.
-5. Oracle, *Oracle VirtualBox User Manual* (versión 7.2): reenvío de puertos NAT, instantáneas y `VBoxManage`.
-   https://www.virtualbox.org/manual/UserManual.html
+Todas se abrieron el 2 de diciembre de 2026.
+
+**El examen y la distribución**
+
+- Red Hat, «EX200» (es): https://www.redhat.com/es/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam
+- Red Hat, «Red Hat Certified System Administrator exam | EX200»: https://www.redhat.com/en/services/training/ex200-red-hat-certified-system-administrator-rhcsa-exam
+- Red Hat, «Red Hat Certified System Administrator (RHCSA)»: https://www.redhat.com/en/services/certification/rhcsa
+- Red Hat, «Red Hat Introduces RHEL 10» (2025-05-20): https://www.redhat.com/en/about/press-releases/red-hat-introduces-rhel-10
+- Red Hat Developer, «Download Red Hat Enterprise Linux (RHEL)»: https://developers.redhat.com/products/rhel/download
+- AlmaLinux, «AlmaLinux OS 10 - usability without compromising compatibility» (2025-05-27): https://almalinux.org/blog/2025-05-27-welcoming-almalinux-10/
+- AlmaLinux Wiki, «10.0» (release notes): https://wiki.almalinux.org/release-notes/10.0.html
+- AlmaLinux Wiki, «10.3» (release notes, 2026-11-16): https://wiki.almalinux.org/release-notes/10.3.html
+- AlmaLinux, «Get AlmaLinux»: https://almalinux.org/get-almalinux/
+
+**Paso 1 · La imagen y su huella**
+
+- AlmaLinux, aarch64: https://repo.almalinux.org/almalinux/10/isos/aarch64/
+- AlmaLinux, x86_64: https://repo.almalinux.org/almalinux/10/isos/x86_64/
+- AlmaLinux, x86_64_v2: https://repo.almalinux.org/almalinux/10/isos/x86_64_v2/
+- man7.org, sha256sum(1): https://man7.org/linux/man-pages/man1/sha256sum.1.html
+- Microsoft Learn, «Get-FileHash»: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash
+- Perldoc, «shasum»: https://perldoc.perl.org/shasum
+
+**Paso 2 · VirtualBox, la máquina virtual y su red**
+
+- Oracle, «Oracle VirtualBox User Manual»: https://www.virtualbox.org/manual/UserManual.html
+- Oracle VirtualBox, «VBoxManage»: https://www.virtualbox.org/manual/topics/vboxmanage.html
+- Oracle VirtualBox, «Virtual Networking»: https://www.virtualbox.org/manual/topics/networkingdetails.html
+- Oracle VirtualBox, «Downloads»: https://www.virtualbox.org/wiki/Downloads
+- Oracle VirtualBox, «Changelog-7.2»: https://www.virtualbox.org/wiki/Changelog-7.2
+
+**Paso 3 · Anaconda**
+
+- AlmaLinux Wiki, «AlmaLinux Installation Guide»: https://wiki.almalinux.org/documentation/installation-guide.html
+- Anaconda, «Welcome to Anaconda’s documentation!»: https://anaconda-installer.readthedocs.io/en/latest/
+- Red Hat, RHEL 10, «Verify boot media»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/install-verifying_boot_media
+- Red Hat, RHEL 10, «Configure the keyboard layout»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/install-configuring_the_keyboard_layout
+
+**Paso 4 · SSH**
+
+- Red Hat, RHEL 10, «Secure communication between two systems with OpenSSH»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-using_secure_communications_between_two_systems_with_openssh
+- man7.org, ssh(1): https://man7.org/linux/man-pages/man1/ssh.1.html
+- man7.org, ssh-keygen(1): https://man7.org/linux/man-pages/man1/ssh-keygen.1.html
+- man7.org, ssh_config(5): https://man7.org/linux/man-pages/man5/ssh_config.5.html
+- man7.org, sshd(8): https://man7.org/linux/man-pages/man8/sshd.8.html
+
+**Paso 5 · Nombre, idioma, `wheel`, SELinux y paquetes**
+
+- Red Hat, RHEL 10, «Change a hostname by using hostnamectl»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/network-changing_a_hostname_by_using_hostnamectl
+- man7.org, hostnamectl(1): https://man7.org/linux/man-pages/man1/hostnamectl.1.html
+- Red Hat, RHEL 10, «Configure the system locale»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/install-configuring_the_system_locale
+- man7.org, localectl(1): https://man7.org/linux/man-pages/man1/localectl.1.html
+- man7.org, locale(7): https://man7.org/linux/man-pages/man7/locale.7.html
+- Red Hat, RHEL 10, «Grant sudo access to a user»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-granting_sudo_access_to_a_user
+- Red Hat, RHEL 10, «User authorizations in sudoers»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-user_authorizations_in_sudoers
+- man7.org, sudoers(5): https://man7.org/linux/man-pages/man5/sudoers.5.html
+- man7.org, id(1): https://man7.org/linux/man-pages/man1/id.1.html
+- Red Hat, RHEL 10, «Get started with SELinux»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-getting_started_with_selinux
+- Red Hat, RHEL 10, «SELinux states and modes»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-selinux_states_and_modes
+- man7.org, getenforce(8): https://man7.org/linux/man-pages/man8/getenforce.8.html
+- Fedora Docs, «Getting started with SELinux»: https://docs.fedoraproject.org/en-US/quick-docs/selinux-getting-started/
+- DNF, «DNF Command Reference»: https://dnf.readthedocs.io/en/latest/command_ref.html
+
+**Paso 6 · Apagar e instantáneas**
+
+- Red Hat, RHEL 10, «Shut down the system using the systemctl command»: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/administer-shutting_down_the_system_using_the_systemctl_command
+- man7.org, systemctl(1): https://man7.org/linux/man-pages/man1/systemctl.1.html
+
+**Paso 7 · La otra familia**
+
+- Ubuntu, «Ubuntu Server documentation»: https://ubuntu.com/server/docs
+- Ubuntu Manpages, apt(8): https://manpages.ubuntu.com/manpages/resolute/en/man8/apt.8.html
+
+**Para ir más lejos: seguridad de servidores**
+
+- NIST, «SP 800-123, Guide to General Server Security»: https://csrc.nist.gov/pubs/sp/800/123/final
+- CIS, «CIS Red Hat Enterprise Linux Benchmarks»: https://www.cisecurity.org/benchmark/red_hat_linux
 
 Medición propia: la lección se siguió en una Mac con Apple silicon el 2 de diciembre de 2026, con VirtualBox 7.2.22 y
 `AlmaLinux-10.3-aarch64-minimal.iso`. El menú de arranque, las pantallas de Anaconda, el reinicio en ~36 segundos,
@@ -532,8 +615,8 @@ Reglas del curso, sin fuente externa:
   existe porque un comando copiado sin entenderlo es el que tumba un servidor.
 - «Un cambio se comprueba en una sesión nueva»: existe porque varias configuraciones —el idioma entre ellas— se leen
   al entrar, y la sesión vieja enseña el estado de antes.
-- «SELinux no se apaga»: existe porque el examen y los servidores reales lo tienen encendido, y apagarlo esconde el
-  problema en lugar de resolverlo.
+- «SELinux no se apaga»: existe porque el examen pide administrar SELinux, no apagarlo, y porque apagarlo esconde el problema en lugar de
+  resolverlo; en este curso aprendes a resolverlo con SELinux en `Enforcing`.
 
 ---
 

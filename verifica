@@ -30,7 +30,7 @@ falta=0
 si() { echo "✅ ${1}"; }
 no() { echo "❌ ${1}"; falta=1; }
 
-# VBoxManage puede no estar en la ruta de comandos (en la Mac, medido el 21-nov-2026).
+# VBoxManage puede no estar en la ruta de comandos (en la Mac, medido).
 buscar_vboxmanage() {
   if command -v VBoxManage >/dev/null 2>&1; then
     command -v VBoxManage
@@ -58,7 +58,7 @@ verifica_00() {
 
   # --- R0.1 · VirtualBox y la máquina virtual -----------------------------------------
   if ! vbm=$(buscar_vboxmanage); then
-    no "No encontré VBoxManage (medí: la ruta de comandos y /Applications/VirtualBox.app). ¿Instalaste VirtualBox 7.2? Paso 1"
+    no "No encontré VBoxManage (medí: la ruta de comandos, /Applications/VirtualBox.app y la carpeta de VirtualBox en Windows). Instala VirtualBox 7.2 como en la lección 00 de «Sysadmin en Linux»"
     echo; echo "Me detengo aquí: sin VBoxManage no puedo revisar lo demás."; exit 1
   fi
   si "VirtualBox está instalado (medí: encontré ${vbm})"
@@ -96,17 +96,17 @@ verifica_00() {
   if [ "${estado}" = "running" ]; then
     si "La máquina virtual está encendida (medí: VMState)"
   else
-    no "La máquina virtual está «${estado:-?}», no encendida (medí: VMState). Arráncala con: ${vbm} startvm ${VM} --type gui"
+    no "La máquina virtual está «${estado:-?}», no encendida (medí: VMState). Arráncala con: \"${vbm}\" startvm ${VM} --type gui"
   fi
 
   cable=$(valor cableconnected1)
   if [ "${cable}" = "on" ]; then
     si "El cable de red virtual está conectado (medí: cableconnected1)"
   else
-    no "El cable de red virtual está desconectado (medí: cableconnected1). Conéctalo: ${vbm} controlvm ${VM} setlinkstate1 on"
+    no "El cable de red virtual está desconectado (medí: cableconnected1). Conéctalo: \"${vbm}\" controlvm ${VM} setlinkstate1 on"
   fi
 
-  # --- R0.2 · La instantánea limpia ------------------------------------------------
+  # --- R0.3 · La instantánea limpia ------------------------------------------------
   snaps=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p')
   if printf '%s\n' "${snaps}" | grep -qx 'limpia'; then
     si "Existe la instantánea «limpia» (medí: las instantáneas de ${VM})"
@@ -120,9 +120,11 @@ verifica_00() {
 
   # --- R0.1 · La puerta de SSH -----------------------------------------------------
   saludo=""
-  if [ "${estado}" = "running" ] && [ "${cable}" = "on" ]; then
-    saludo=$("${BASH:-bash}" -c 'exec 3<>/dev/tcp/127.0.0.1/'"${PUERTO}"' && IFS= read -r -t 5 l <&3 && printf "%s" "$l"' 2>/dev/null)
+  if [ "${estado}" != "running" ] || [ "${cable}" != "on" ]; then
+    no "No probé SSH: la máquina virtual está «${estado:-?}» y el cable «${cable:-?}» (medí: VMState y cableconnected1). Corrige lo de arriba y vuelve a correr el verifica"
+    echo; echo "Me detengo aquí: sin la máquina encendida y con red no puedo mirar adentro."; exit 1
   fi
+  saludo=$("${BASH:-bash}" -c 'exec 3<>/dev/tcp/127.0.0.1/'"${PUERTO}"' && IFS= read -r -t 5 l <&3 && printf "%s" "$l"' 2>/dev/null)
   case "${saludo}" in
     SSH-2.0-*) si "En 127.0.0.1:${PUERTO} contesta un servidor de SSH (medí: su saludo, «${saludo%$'\r'}»)" ;;
     *) no "En 127.0.0.1:${PUERTO} no contesta un servidor de SSH (medí: abrí la conexión y esperé su saludo 5 segundos). Mira la tabla «Si no entra» del paso 4"
@@ -173,7 +175,7 @@ verifica_00() {
   if [ "${selinux}" = "Enforcing" ]; then
     si "SELinux está en Enforcing, como lo deja la instalación (medí: getenforce)"
   else
-    no "SELinux dice «${selinux:-nada}», no Enforcing (medí: getenforce). Este curso lo necesita encendido; restaura «limpia» o reinstala"
+    no "SELinux dice «${selinux:-nada}», no Enforcing (medí: getenforce). Este curso lo necesita encendido. Si lo cambiaste con setenforce 0, reinicia la máquina virtual (sudo systemctl reboot) y vuelve a correr el verifica; si sigue igual, restaura «limpia» (pierdes lo que cambiaste después de la foto)"
   fi
 
   nombre=$(renglon NOMBRE)
