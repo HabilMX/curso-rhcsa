@@ -37,6 +37,7 @@ publican aquí conforme quedan probadas; el temario completo está en la página
 - [00 · Tu servidor Red Hat](00-tu-servidor-red-hat.md)
 - [01 · Lo esencial, a la manera de Red Hat](01-lo-esencial-a-la-manera-de-red-hat.md)
 - [02 · Arrancar, apagar y entrar sin contraseña](02-arrancar-apagar-y-entrar-sin-contrasena.md): targets, un parámetro de GRUB que se queda y recuperar root con `rd.break`
+- [03 · Procesos, rendimiento y bitácoras que no se borran](03-procesos-rendimiento-y-bitacoras.md): encontrar, frenar y terminar un proceso, un perfil de tuned y un journal que sobrevive al reinicio
 
 ## Licencia
 

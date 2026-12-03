@@ -5,6 +5,7 @@
 #   bash verifica 00 tu-usuario     (lección R00)
 #   bash verifica 01 tu-usuario     (lección R01)
 #   bash verifica 02 tu-usuario     (lección R02)
+#   bash verifica 03 tu-usuario     (lección R03)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -26,6 +27,12 @@
 #        y que la contraseña NUEVA de root entra con su. Para eso entra una segunda vez por SSH y corre su: la contraseña de
 #        root la escribes tú, la lee su y el verifica no la ve ni la guarda; solo mira si su
 #        terminó bien.
+#   R03: la instantánea antes-r03, las cuatro fotos de ps que dejaste en ~/r03 (el que más
+#        CPU usaba, el que más memoria usaba, su prioridad después de renice y la foto de
+#        después de terminarlo), tuned instalado, encendido y con el perfil que elegiste
+#        a mano y aplicado, y la bitácora persistente: la configuración, la carpeta en
+#        /var/log/journal, más de un arranque guardado y tu marca de un arranque anterior.
+#        Que de verdad terminaste el proceso no lo ve: lee las fotos que tomaste.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -577,11 +584,160 @@ verifica_02() {
   fi
 }
 
+# R03 — lo que la lección deja en ~/r03, en tuned y en la bitácora. Todo se lee sin sudo:
+# las fotos de ps son archivos tuyos; /etc/tuned/active_profile y profile_mode se leen
+# sin sudo (644, medido el 3-dic-2026); la bitácora la lee tu usuario porque está en wheel
+# (journalctl(1): los grupos systemd-journal, adm y wheel leen todo el journal). Si el
+# servidor apenas arrancó, primero espera hasta 90 segundos a que termine, como en la R02.
+# No ve si terminaste el proceso: eso lo dicen las fotos que tomaste, y tu casilla.
+verifica_03() {
+  local usuario="${1:-}" cpu mem prio fin storage arranque cambio total hoy n foto
+
+  revisar_usuario 03 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r03' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r03» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r03"
+  fi
+
+  # Cada foto se manda con sus espacios juntados: «renglón 1|renglón 2|total de renglones».
+  entrar "${usuario}" R03 \
+    'echo "R03 entré"
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     foto() { if [ ! -f "$2" ]; then echo "$1 FALTA"; elif [ ! -s "$2" ]; then echo "$1 VACIO"; else echo "$1 $(sed -n "1p" "$2" | tr -s " " | sed "s/^ //;s/ $//")|$(sed -n "2p" "$2" | tr -s " " | sed "s/^ //;s/ $//")|$(sed -n "\$=" "$2")"; fi; }
+     foto CPU ~/r03/mas-cpu.txt
+     foto MEM ~/r03/mas-memoria.txt
+     foto PRIO ~/r03/prioridad.txt
+     foto FIN ~/r03/terminado.txt
+     if rpm -q tuned >/dev/null 2>&1; then echo "TUNED_RPM si"; else echo "TUNED_RPM no"; fi
+     echo "TUNED_ON $(systemctl is-enabled tuned 2>/dev/null)"
+     echo "TUNED_ACT $(systemctl is-active tuned 2>/dev/null)"
+     echo "PERFIL $(tuned-adm active 2>/dev/null | sed -n "s/^Current active profile: //p")"
+     echo "MODO $(cat /etc/tuned/profile_mode 2>/dev/null)"
+     echo "SWAP $(cat /proc/sys/vm/swappiness 2>/dev/null)"
+     echo "STORAGE $(systemd-analyze cat-config systemd/journald.conf 2>/dev/null | awk "/^# \\// {s=\"\"; next} /^[[:space:]]*\\[/ {s=\$0; gsub(/[[:space:]]/, \"\", s); next} s==\"[Journal]\" && /^[[:space:]]*Storage[[:space:]]*=/ {v=\$0; sub(/^[^=]*=[[:space:]]*/, \"\", v); sub(/[[:space:]]+\$/, \"\", v); val=v} END {print val}")"
+     mid=$(cat /etc/machine-id 2>/dev/null); if [ -n "${mid}" ] && ls "/var/log/journal/${mid}"/*.journal >/dev/null 2>&1; then echo "DIRJ si"; else echo "DIRJ no"; fi
+     echo "ARRANQUES $(journalctl --list-boots --no-pager 2>/dev/null | grep -cE "^ *-?[0-9]+ [0-9a-f]{32} ")"
+     echo "ARRANQUE $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "CAMBIO $(grep -lsE "^[[:space:]]*Storage[[:space:]]*=[[:space:]]*persistent[[:space:]]*$" /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf 2>/dev/null | xargs -r stat -c %Y 2>/dev/null | sort -n | tail -n 1)"
+     echo "MARCA_TOTAL $(journalctl -q -t r03 --no-pager 2>/dev/null | grep -c .)"
+     echo "MARCA_HOY $(journalctl -q -b 0 -t r03 --no-pager 2>/dev/null | grep -c .)"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero algún servicio falló (medí: systemctl is-system-running, «degraded»). No es parte de la lección; míralo con: systemctl --failed" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running). Reinicia con sudo systemctl reboot y vuelve a correr el verifica" ;;
+  esac
+
+  # --- R3.1 · El que más consume, su prioridad y su final -------------------------------
+  cpu=$(renglon CPU)
+  case "${cpu}" in
+    FALTA) no "No encontré ~/r03/mas-cpu.txt (medí: que exista como archivo). Paso 1: ps -eo pid,ni,pcpu,comm --sort=-pcpu | head -n 2 > ~/r03/mas-cpu.txt" ;;
+    VACIO) no "~/r03/mas-cpu.txt existe, pero está vacío (medí: su tamaño). Paso 1: vuelve a correr el ps y guarda la foto" ;;
+    *) if printf '%s\n' "${cpu}" | grep -qE '^PID NI %CPU COMMAND\|[0-9]+ -?[0-9]+ [0-9.]+ sha256sum\|2$' \
+          && ! printf '%s\n' "${cpu}" | grep -qE '\|[0-9]+ -?[0-9]+ 0(\.0)? sha256sum\|'; then
+         si "~/r03/mas-cpu.txt dice que el que más CPU usaba era sha256sum (medí: ese archivo, «${cpu#*|}»)"
+       else
+         no "~/r03/mas-cpu.txt no tiene la foto del paso 1: el encabezado PID NI %CPU COMMAND y sha256sum en el primer lugar, con CPU mayor que 0 (medí: ese archivo, «${cpu}», renglón 1|renglón 2|total). Paso 1"
+       fi ;;
+  esac
+  mem=$(renglon MEM)
+  case "${mem}" in
+    FALTA) no "No encontré ~/r03/mas-memoria.txt (medí: que exista como archivo). Paso 1: ps -eo pid,pmem,rss,comm --sort=-pmem | head -n 2 > ~/r03/mas-memoria.txt" ;;
+    VACIO) no "~/r03/mas-memoria.txt existe, pero está vacío (medí: su tamaño). Paso 1: vuelve a correr el ps y guarda la foto" ;;
+    *) if printf '%s\n' "${mem}" | grep -qE '^PID %MEM RSS COMMAND\|[0-9]+ [0-9.]+ [1-9][0-9]* python3\|2$'; then
+         si "~/r03/mas-memoria.txt dice que el que más memoria usaba era python3 (medí: ese archivo, «${mem#*|}»)"
+       else
+         no "~/r03/mas-memoria.txt no tiene la foto del paso 1: el encabezado PID %MEM RSS COMMAND y python3 en el primer lugar, con RSS mayor que 0 (medí: ese archivo, «${mem}», renglón 1|renglón 2|total). Paso 1"
+       fi ;;
+  esac
+  prio=$(renglon PRIO)
+  n=$(printf '%s' "${cpu}" | cut -d'|' -f2 | cut -d' ' -f1)
+  case "${n}" in ''|*[!0-9]*) n="" ;; esac
+  case "${prio}" in
+    FALTA) no "No encontré ~/r03/prioridad.txt (medí: que exista como archivo). Paso 2: después del renice, ps -o pid,ni,comm -p \"\$cpu\" > ~/r03/prioridad.txt" ;;
+    VACIO) no "~/r03/prioridad.txt existe, pero está vacío (medí: su tamaño). Paso 2" ;;
+    "PID NI COMMAND|${n:-x} 10 sha256sum|2") si "~/r03/prioridad.txt muestra al mismo sha256sum (PID ${n}) con NI 10 (medí: ese archivo contra mas-cpu.txt)" ;;
+    *) no "~/r03/prioridad.txt no muestra al sha256sum de mas-cpu.txt (PID «${n}») con NI 10 (medí: ese archivo, «${prio}», renglón 1|renglón 2|total). Paso 2: renice -n 10 -p PID y vuelve a tomar la foto" ;;
+  esac
+  fin=$(renglon FIN)
+  case "${fin}" in
+    "PID NI COMMAND||1") si "~/r03/terminado.txt trae solo el encabezado: cuando tomaste la foto, el proceso ya no existía (medí: ese archivo). Que lo terminaste con kill lo compruebas tú" ;;
+    FALTA) no "No encontré ~/r03/terminado.txt (medí: que exista como archivo). Paso 3: después del kill, ps -o pid,ni,comm -p \"\$cpu\" > ~/r03/terminado.txt" ;;
+    VACIO) no "~/r03/terminado.txt existe, pero está vacío (medí: su tamaño). Paso 3" ;;
+    *) no "~/r03/terminado.txt no trae solo el encabezado PID NI COMMAND: el proceso seguía vivo cuando tomaste la foto, o es otra foto (medí: ese archivo, «${fin}», renglón 1|renglón 2|total). Paso 3" ;;
+  esac
+
+  # --- R3.2 · tuned ------------------------------------------------------------------
+  if [ "$(renglon TUNED_RPM)" = "si" ]; then
+    si "tuned está instalado (medí: rpm -q tuned)"
+  else
+    no "tuned no está instalado (medí: rpm -q tuned). Paso 4: sudo dnf install tuned"
+  fi
+  if [ "$(renglon TUNED_ON)" = "enabled" ] && [ "$(renglon TUNED_ACT)" = "active" ]; then
+    si "El servicio tuned arranca solo y está corriendo (medí: systemctl is-enabled e is-active)"
+  else
+    no "El servicio tuned dice «$(renglon TUNED_ON)» y «$(renglon TUNED_ACT)», no enabled y active (medí: systemctl is-enabled e is-active). Paso 4: sudo systemctl enable --now tuned"
+  fi
+  if [ "$(renglon PERFIL)" = "virtual-guest" ] && [ "$(renglon MODO)" = "manual" ]; then
+    si "El perfil activo es virtual-guest y lo elegiste tú, no tuned (medí: tuned-adm active y /etc/tuned/profile_mode, «manual»)"
+  else
+    no "El perfil es «$(renglon PERFIL)» en modo «$(renglon MODO)», no virtual-guest elegido a mano (medí: tuned-adm active y /etc/tuned/profile_mode). Paso 4: sudo tuned-adm profile virtual-guest"
+  fi
+  if [ "$(renglon SWAP)" = "30" ]; then
+    si "vm.swappiness vale 30, el valor de virtual-guest: el perfil se aplicó en este arranque (medí: /proc/sys/vm/swappiness; reviso ese ajuste, no todos los del perfil)"
+  else
+    no "vm.swappiness vale «$(renglon SWAP)», no 30: el perfil virtual-guest no está aplicado en este arranque (medí: /proc/sys/vm/swappiness). Paso 4"
+  fi
+
+  # --- R3.2 · La bitácora persistente ------------------------------------------------
+  storage=$(renglon STORAGE)
+  case "${storage}" in
+    persistent) si "La configuración en el disco dice Storage=persistent (medí: systemd-analyze cat-config systemd/journald.conf). Que de verdad guarda lo dicen los arranques y tu marca, abajo" ;;
+    *) no "Storage= bajo [Journal] dice «${storage:-nada}», no persistent (medí: systemd-analyze cat-config systemd/journald.conf). Paso 6: [Journal] y debajo Storage=persistent en /etc/systemd/journald.conf.d/persistente.conf" ;;
+  esac
+  if [ "$(renglon DIRJ)" = "si" ]; then
+    si "En /var/log/journal está la carpeta de tu servidor con archivos de bitácora (medí: los .journal en la carpeta con el machine-id)"
+  else
+    no "No hay archivos de bitácora en /var/log/journal con el machine-id de tu servidor: la bitácora sigue solo en la memoria (medí: los .journal de esa carpeta). Paso 6: sudo journalctl --flush"
+  fi
+  arranque=$(renglon ARRANQUE); cambio=$(renglon CAMBIO)
+  case "${arranque}:${cambio}" in
+    :*|*[!0-9:]*) no "No pude leer la hora del arranque o la del cambio (medí: btime en /proc/stat y la fecha de tu archivo de journald, «${arranque}» y «${cambio}»)" ;;
+    *:) no "No encontré un archivo con Storage=persistent en /etc/systemd/journald.conf ni en /etc/systemd/journald.conf.d/ (medí: grep y stat de esos archivos). Paso 6" ;;
+    *) if [ "${arranque}" -gt "${cambio}" ]; then
+         si "Reiniciaste después de configurar la bitácora (medí: btime en /proc/stat contra la fecha de tu archivo de journald)"
+       else
+         no "Configuraste la bitácora después del arranque de hoy: falta reiniciar para comprobarlo (medí: btime en /proc/stat contra la fecha de tu archivo de journald). Paso 6: sudo systemctl reboot"
+       fi ;;
+  esac
+  n=$(renglon ARRANQUES)
+  case "${n}" in
+    ''|*[!0-9]*|0) no "No pude leer la lista de arranques con tu usuario (medí: journalctl --list-boots, «${n}»). Si acabas de hacer el flush, reinicia: tu usuario la lee después del reinicio" ;;
+    1) no "La bitácora guarda un solo arranque (medí: journalctl --list-boots). Paso 6: reinicia después de dejarla persistente" ;;
+    *) si "La bitácora guarda ${n} arranques: sobrevivió al reinicio (medí: journalctl --list-boots)" ;;
+  esac
+  total=$(renglon MARCA_TOTAL); hoy=$(renglon MARCA_HOY)
+  case "${total}:${hoy}" in
+    *[!0-9:]*|:*|*:) no "No pude contar tus marcas r03 (medí: journalctl -t r03, «${total}» y «${hoy}»)" ;;
+    *) if [ "${total}" -gt "${hoy}" ]; then
+         si "Tu marca r03 de un arranque anterior sigue en la bitácora (medí: journalctl -t r03, $((total - hoy)) de arranques anteriores)"
+       else
+         no "No encontré una marca r03 de un arranque anterior (medí: journalctl -t r03, ${total} en total y ${hoy} de este arranque). Paso 6: logger -t r03 \"...\" antes de reiniciar"
+       fi ;;
+  esac
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
   02) leccion=02; siguiente=03; shift; verifica_02 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario o bash verifica 02 tu-usuario"; exit 2 ;;
+  03) leccion=03; siguiente=04; shift; verifica_03 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario o bash verifica 03 tu-usuario"; exit 2 ;;
 esac
 
 echo

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00, 01 y 02 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00, 01, 02 y 03 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -268,12 +268,92 @@ ARGUMENTOS_CASO="02 ana.lopez" \
 caso "R02 usuario con punto entra"   0 "Lección R02: todo en verde"      "${info02}" "$(adentro02)"
 ARGUMENTOS_CASO="02" \
 caso "R02 sin usuario"           2 "Uso: bash verifica 02 tu-usuario"       "${bueno_info}" "$(adentro02)"
+# --- R03: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R03 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba (los PID y las horas son de esa corrida).
+adentro03() {  # adentro03 [sed sobre la salida buena]
+  printf '%s\n' 'R03 entré' 'ESTADO running' \
+    'CPU PID NI %CPU COMMAND|2497 0 99.9 sha256sum|2' \
+    'MEM PID %MEM RSS COMMAND|2498 18.7 300728 python3|2' \
+    'PRIO PID NI COMMAND|2497 10 sha256sum|2' 'FIN PID NI COMMAND||1' \
+    'TUNED_RPM si' 'TUNED_ON enabled' 'TUNED_ACT active' 'PERFIL virtual-guest' 'MODO manual' 'SWAP 30' \
+    'STORAGE persistent' 'DIRJ si' 'ARRANQUES 2' 'ARRANQUE 1796291870' 'CAMBIO 1796291842' \
+    'MARCA_TOTAL 2' 'MARCA_HOY 0' | sed "${1:-}"
+}
+info03="${bueno_info}
+SnapshotName-1=\"antes-r03\"
+SnapshotUUID-1=\"3\""
+caso03() { ARGUMENTOS_CASO="03 alumna" caso "$@"; }
+caso03 "R03 todo bien"                0 "Lección R03: todo en verde"      "${info03}" "$(adentro03)"
+caso03 "R03 con líneas de Windows"    0 "Lección R03: todo en verde"      "$(printf '%s\n' "${info03}" | sed 's/$/\r/')" "$(adentro03 's/$/\r/')"
+caso03 "R03 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia '/^Snapshot/d;/^CurrentSnapshot/d')" "$(adentro03)"
+caso03 "R03 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info03}" ""
+caso03 "R03 contesta el guion de la R02" 1 "No pude entrar por SSH"       "${info03}" "$(adentro02)"
+caso03 "R03 sin antes-r03"            1 "No existe la instantánea «antes-r03»" "${bueno_info}" "$(adentro03)"
+caso03 "R03 con antes-r03-2"          0 "Existe la instantánea «antes-r03-2»" "$(printf '%s\n' "${info03}" | sed 's/"antes-r03"/"antes-r03-2"/')" "$(adentro03)"
+caso03 "R03 arranque terminado"       0 "El sistema terminó de arrancar sin fallas" "${info03}" "$(adentro03)"
+caso03 "R03 degradado: aviso, no rojo" 0 "systemctl --failed"             "${info03}" "$(adentro03 's/^ESTADO .*/ESTADO degraded/')"
+caso03 "R03 no terminó de arrancar"   1 "no terminó de arrancar en 90 segundos" "${info03}" "$(adentro03 's/^ESTADO .*/ESTADO /')"
+caso03 "R03 en mantenimiento"         1 "El sistema dice «maintenance», no running" "${info03}" "$(adentro03 's/^ESTADO .*/ESTADO maintenance/')"
+caso03 "R03 mas-cpu en verde"         0 "el que más CPU usaba era sha256sum" "${info03}" "$(adentro03)"
+caso03 "R03 sin mas-cpu.txt"          1 "No encontré ~/r03/mas-cpu.txt"   "${info03}" "$(adentro03 's/^CPU .*/CPU FALTA/')"
+caso03 "R03 mas-cpu vacío"            1 "mas-cpu.txt existe, pero está vacío" "${info03}" "$(adentro03 's/^CPU .*/CPU VACIO/')"
+caso03 "R03 mas-cpu en cero"          1 "no tiene la foto del paso 1"     "${info03}" "$(adentro03 's/^CPU .*/CPU PID NI %CPU COMMAND|2497 0 0.0 sha256sum|2/')"
+caso03 "R03 mas-cpu sin columnas"     1 "no tiene la foto del paso 1"     "${info03}" "$(adentro03 's/^CPU .*/CPU PID NI %CPU COMMAND|hola sha256sum|2/')"
+caso03 "R03 mas-memoria vacía"        1 "mas-memoria.txt existe, pero está vacío" "${info03}" "$(adentro03 's/^MEM .*/MEM VACIO/')"
+caso03 "R03 mas-memoria sin RSS"      1 "no tiene la foto del paso 1: el encabezado PID %MEM" "${info03}" "$(adentro03 's/^MEM .*/MEM PID %MEM RSS COMMAND|2498 0.0 0 python3|2/')"
+caso03 "R03 prioridad vacía"          1 "prioridad.txt existe, pero está vacío" "${info03}" "$(adentro03 's/^PRIO .*/PRIO VACIO/')"
+caso03 "R03 terminado vacío"          1 "terminado.txt existe, pero está vacío" "${info03}" "$(adentro03 's/^FIN .*/FIN VACIO/')"
+caso03 "R03 sin hora del cambio legible" 1 "No pude leer la hora del arranque o la del cambio" "${info03}" "$(adentro03 's/^CAMBIO .*/CAMBIO x1/')"
+caso03 "R03 mas-cpu con otro primero" 1 "no tiene la foto del paso 1"     "${info03}" "$(adentro03 's/^CPU .*/CPU PID NI %CPU COMMAND|1 0 0.1 systemd|2/')"
+caso03 "R03 mas-cpu con 5 renglones"  1 "no tiene la foto del paso 1"     "${info03}" "$(adentro03 's/^\(CPU .*\)|2$/\1|5/')"
+caso03 "R03 mas-memoria en verde"     0 "el que más memoria usaba era python3" "${info03}" "$(adentro03)"
+caso03 "R03 sin mas-memoria.txt"      1 "No encontré ~/r03/mas-memoria.txt" "${info03}" "$(adentro03 's/^MEM .*/MEM FALTA/')"
+caso03 "R03 mas-memoria ordenada por CPU" 1 "no tiene la foto del paso 1: el encabezado PID %MEM" "${info03}" "$(adentro03 's/^MEM .*/MEM PID %MEM RSS COMMAND|718 2.6 42824 firewalld|2/')"
+caso03 "R03 prioridad en verde"       0 "con NI 10"                       "${info03}" "$(adentro03)"
+caso03 "R03 sin prioridad.txt"        1 "No encontré ~/r03/prioridad.txt" "${info03}" "$(adentro03 's/^PRIO .*/PRIO FALTA/')"
+caso03 "R03 prioridad sin renice"     1 "con NI 10 (medí: ese archivo, «PID NI COMMAND|2497 0 sha256sum|2»" "${info03}" "$(adentro03 's/^PRIO .*/PRIO PID NI COMMAND|2497 0 sha256sum|2/')"
+caso03 "R03 prioridad de otro PID"    1 "no muestra al sha256sum de mas-cpu.txt" "${info03}" "$(adentro03 's/^PRIO .*/PRIO PID NI COMMAND|2519 10 sha256sum|2/')"
+caso03 "R03 prioridad con NI 100"     1 "no muestra al sha256sum de mas-cpu.txt" "${info03}" "$(adentro03 's/^PRIO .*/PRIO PID NI COMMAND|2497 100 sha256sum|2/')"
+caso03 "R03 terminado en verde"       0 "el proceso ya no existía"         "${info03}" "$(adentro03)"
+caso03 "R03 sin terminado.txt"        1 "No encontré ~/r03/terminado.txt" "${info03}" "$(adentro03 's/^FIN .*/FIN FALTA/')"
+caso03 "R03 terminado con el proceso vivo" 1 "el proceso seguía vivo"     "${info03}" "$(adentro03 's/^FIN .*/FIN PID NI COMMAND|2497 10 sha256sum|2/')"
+caso03 "R03 tuned instalado"          0 "tuned está instalado"            "${info03}" "$(adentro03)"
+caso03 "R03 sin tuned"                1 "tuned no está instalado"         "${info03}" "$(adentro03 's/^TUNED_RPM .*/TUNED_RPM no/')"
+caso03 "R03 tuned encendido"          0 "arranca solo y está corriendo"   "${info03}" "$(adentro03)"
+caso03 "R03 tuned sin enable"         1 "no enabled y active"             "${info03}" "$(adentro03 's/^TUNED_ON .*/TUNED_ON disabled/')"
+caso03 "R03 tuned detenido"           1 "no enabled y active"             "${info03}" "$(adentro03 's/^TUNED_ACT .*/TUNED_ACT inactive/')"
+caso03 "R03 perfil en verde"          0 "El perfil activo es virtual-guest" "${info03}" "$(adentro03)"
+caso03 "R03 otro perfil"              1 "no virtual-guest elegido a mano" "${info03}" "$(adentro03 's/^PERFIL .*/PERFIL throughput-performance/')"
+caso03 "R03 perfil automático"        1 "no virtual-guest elegido a mano" "${info03}" "$(adentro03 's/^MODO .*/MODO auto/')"
+caso03 "R03 perfil aplicado"          0 "vm.swappiness vale 30"           "${info03}" "$(adentro03)"
+caso03 "R03 perfil sin aplicar"       1 "vm.swappiness vale «60», no 30"  "${info03}" "$(adentro03 's/^SWAP .*/SWAP 60/')"
+caso03 "R03 Storage en verde"         0 "La configuración en el disco dice Storage=persistent"    "${info03}" "$(adentro03)"
+caso03 "R03 Storage auto"             1 "Storage= bajo [Journal] dice «auto», no persistent" "${info03}" "$(adentro03 's/^STORAGE .*/STORAGE auto/')"
+caso03 "R03 Storage sin cambiar"      1 "Storage= bajo [Journal] dice «nada», no persistent" "${info03}" "$(adentro03 's/^STORAGE .*/STORAGE /')"
+caso03 "R03 carpeta en verde"         0 "con archivos de bitácora"           "${info03}" "$(adentro03)"
+caso03 "R03 sin /var/log/journal"     1 "sigue solo en la memoria"        "${info03}" "$(adentro03 's/^DIRJ .*/DIRJ no/')"
+caso03 "R03 reinició después"         0 "Reiniciaste después de configurar la bitácora" "${info03}" "$(adentro03)"
+caso03 "R03 sin reiniciar"            1 "falta reiniciar para comprobarlo" "${info03}" "$(adentro03 's/^CAMBIO .*/CAMBIO 1796291899/')"
+caso03 "R03 sin archivo de journald"  1 "No encontré un archivo con Storage=persistent" "${info03}" "$(adentro03 's/^CAMBIO .*/CAMBIO /')"
+caso03 "R03 sin hora de arranque"     1 "No pude leer la hora del arranque" "${info03}" "$(adentro03 's/^ARRANQUE .*/ARRANQUE /')"
+caso03 "R03 dos arranques"            0 "guarda 2 arranques"              "${info03}" "$(adentro03)"
+caso03 "R03 un solo arranque"         1 "guarda un solo arranque"         "${info03}" "$(adentro03 's/^ARRANQUES .*/ARRANQUES 1/')"
+caso03 "R03 bitácora ilegible"        1 "No pude leer la lista de arranques" "${info03}" "$(adentro03 's/^ARRANQUES .*/ARRANQUES 0/')"
+caso03 "R03 marca en verde"           0 "Tu marca r03 de un arranque anterior" "${info03}" "$(adentro03)"
+caso03 "R03 marca solo de hoy"        1 "No encontré una marca r03 de un arranque anterior" "${info03}" "$(adentro03 's/^MARCA_HOY .*/MARCA_HOY 2/')"
+caso03 "R03 sin marca"                1 "No encontré una marca r03 de un arranque anterior" "${info03}" "$(adentro03 's/^MARCA_TOTAL .*/MARCA_TOTAL 0/')"
+caso03 "R03 marca ilegible"           1 "No pude contar tus marcas r03"   "${info03}" "$(adentro03 's/^MARCA_TOTAL .*/MARCA_TOTAL /')"
+ARGUMENTOS_CASO="03 -l" \
+caso "R03 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info03}" "$(adentro03)"
+ARGUMENTOS_CASO="03" \
+caso "R03 sin usuario"           2 "Uso: bash verifica 03 tu-usuario"       "${bueno_info}" "$(adentro03)"
 ARGUMENTOS_CASO="99 alumna" \
-caso "lección que no existe"     2 "bash verifica 02 tu-usuario"       "${bueno_info}" "$(adentro)"
+caso "lección que no existe"     2 "bash verifica 03 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
 caso "puerto de prueba no numérico" 2 "no es un número"                     "${bueno_info}" "$(adentro)"
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 114 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 168 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))
