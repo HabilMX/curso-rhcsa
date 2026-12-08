@@ -10,6 +10,7 @@
 #   bash verifica 05 tu-usuario     (lección R05)
 #   bash verifica 06 tu-usuario     (lección R06)
 #   bash verifica 07 tu-usuario     (lección R07)
+#   bash verifica 08 tu-usuario     (lección R08)
 #
 # Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
 # computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
@@ -66,6 +67,14 @@
 #        sincronizado contra pool.ntp.org, y chronyd, NetworkManager y sshd habilitados,
 #        activos y arrancados solos; y que reiniciaste después de cambiar la conexión, el
 #        nombre y /etc/chrony.conf. Si la conexión subió sola o la subiste tú, no lo ve.
+#   R08: la instantánea antes-r08, que el sistema terminó de arrancar, los grupos facturas y
+#        operadores, los usuarios ana, beto y ciro con su carpeta y sus grupos, que tu usuario
+#        sigue en wheel, que temporal ya no existe, y en el journal (lo lees por estar en wheel)
+#        que les pusiste contraseña y caducidad, que ana reinició chronyd con sudo y que sudo le
+#        negó otro comando; /srv/facturas de root:facturas en 2770 con la ACL de wheel, el
+#        archivo de ana con 660 y el grupo facturas; y que beto escribe en
+#        /srv/reportes/diciembre y nadie más, calculado desde getfacl e id. Los valores de
+#        caducidad (/etc/shadow) y la regla de /etc/sudoers.d no los lee: son solo de root.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -1619,6 +1628,325 @@ verifica_07() {
   done
 }
 
+# --- R08: usuarios, contraseñas y permisos --------------------------------------------------
+# El acceso efectivo de un usuario a una carpeta, calculado como lo hace Linux con las ACL
+# (acl(5), «Access check algorithm»): si es el dueño, cuentan los permisos del dueño; si tiene
+# una entrada user:NOMBRE, esa (recortada por la máscara); si alguno de sus grupos es el grupo
+# dueño o tiene una entrada group:NOMBRE, basta que una de esas lo permita (recortada por la
+# máscara), y si ninguna lo permite, no se mira «otros»; si no, cuentan los de «otros». El grupo
+# dueño puede tener además su propia entrada group:NOMBRE: cuentan las dos.
+# acl_campo ACL PREFIJO: el valor que sigue al prefijo en la ACL leída («user::rwx» → «rwx»).
+# La ACL va entre comillas y se parte con tr, para que el intérprete no la expanda como comodín.
+acl_campo() { printf '%s\n' "$1" | tr ' ' '\n' | awk -v p="$2" 'index($0, p) == 1 {print substr($0, length(p) + 1); exit}'; }
+# wx PERMISOS: 0 si trae w y x. En una carpeta, crear, borrar o renombrar pide las dos: con w y
+# sin x no se llega a nada de adentro (acl(5) y path_resolution(7)).
+wx() { case "$1" in *w*) case "$1" in *x*) return 0 ;; esac ;; esac; return 1; }
+# acl_puede USUARIO "GRUPOS" "ACL" LETRA: regresa 0 si el usuario tiene ese permiso (r, w o x).
+acl_puede() {
+  local u="$1" gs="$2" acl="$3" p="$4" dueno grupo mask e g hay=no
+  dueno=$(acl_campo "${acl}" "owner:"); grupo=$(acl_campo "${acl}" "grupo:"); mask=$(acl_campo "${acl}" "mask::")
+  [ -n "${dueno}" ] || return 1
+  [ "${u}" = "root" ] && return 0
+  if [ "${u}" = "${dueno}" ]; then
+    case "$(acl_campo "${acl}" "user::")" in *"${p}"*) return 0 ;; *) return 1 ;; esac
+  fi
+  e=$(acl_campo "${acl}" "user:${u}:")
+  if [ -n "${e}" ]; then
+    case "${e}" in *"${p}"*) ;; *) return 1 ;; esac
+    case "${mask:-${p}}" in *"${p}"*) return 0 ;; *) return 1 ;; esac
+  fi
+  for g in ${gs}; do
+    for e in "$([ "${g}" = "${grupo}" ] && acl_campo "${acl}" "group::")" "$(acl_campo "${acl}" "group:${g}:")"; do
+      [ -n "${e}" ] || continue
+      hay=si
+      case "${e}" in *"${p}"*) case "${mask:-${p}}" in *"${p}"*) return 0 ;; esac ;; esac
+    done
+  done
+  [ "${hay}" = si ] && return 1
+  case "$(acl_campo "${acl}" "other::")" in *"${p}"*) return 0 ;; *) return 1 ;; esac
+}
+# escribe_en_diciembre USUARIO "GRUPOS": 0 si puede pasar por /srv y /srv/reportes y escribir
+# en /srv/reportes/diciembre (en una carpeta, crear un archivo pide w y x).
+escribe_en_diciembre() {
+  acl_puede "$1" "$2" "$(renglon ACL_SRV)" x && acl_puede "$1" "$2" "$(renglon ACL_REP)" x \
+    && acl_puede "$1" "$2" "$(renglon ACL_DIC)" w && acl_puede "$1" "$2" "$(renglon ACL_DIC)" x
+}
+verifica_08() {
+  local usuario="${1:-}" foto btime u fila casa grupos g fact ana rep dic otros e quien malos n cambio c
+  local caduca clave borrado ruta faltan dueno extra mask
+
+  revisar_usuario 08 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r08' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r08» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r08"
+  fi
+
+  # Todo se lee sin sudo. /etc/shadow y /etc/sudoers.d son solo de root: lo que pasó con las
+  # contraseñas y con sudo se lee en el journal, que tu usuario lee por estar en wheel. El journal
+  # es historia, no el estado de hoy: por eso los verdes de esa parte dicen «el journal dice», y el
+  # estado lo cuidan dos cosas más. El último bloqueo o desbloqueo de ana tiene que ser un
+  # desbloqueo, y el ctime de /etc/shadow, /etc/gshadow y /etc/sudoers entra en la revisión del
+  # reinicio: un cambio a una contraseña, una caducidad o sudo después de reiniciar sale en rojo.
+  entrar "${usuario}" R08 \
+    'echo "R08 entré"
+     export LC_ALL=C
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     for u in ana beto ciro temporal; do
+       echo "USR_$u $(getent passwd "$u" 2>/dev/null | cut -d: -f1,6,7)"
+       echo "CASA_$u $(stat -c "%U|%a" "/home/$u" 2>/dev/null)"
+       echo "GRUPOS_$u $(id -nG "$u" 2>/dev/null)"
+     done
+     echo "GRUPOS_TU $(id -nG 2>/dev/null)"
+     for g in facturas operadores; do echo "GRP_$g $(getent group "$g" 2>/dev/null | cut -d: -f1,4)"; done
+     j() { journalctl -q --no-pager -o cat "$@" 2>/dev/null; }
+     echo "J_LEO $(journalctl -q --no-pager -n 5 -o cat 2>/dev/null | grep -c .)"
+     echo "J_CADUCA $(j _COMM=chage | sed -n "s/^changed password expiry for //p" | sort -u | tr "\n" " ")"
+     echo "J_CLAVE $(j _COMM=passwd | sed -n "s/.*: password changed for //p" | sort -u | tr "\n" " ")"
+     echo "J_BORRADO $(j _COMM=userdel | sed -n "s/^delete user .\(.*\).$/\1/p" | sort -u | tr "\n" " ")"
+     echo "J_SUDO_SI $(j _COMM=sudo | grep -c "^ *ana : TTY=.* ; USER=root ; COMMAND=/usr/bin/systemctl restart chronyd$")"
+     echo "J_SUDO_NO $(j _COMM=sudo | grep -c "^ *ana : command not allowed ;")"
+     echo "J_BLOQUEO $(j _COMM=usermod | sed -n "s/^\(lock\|unlock\) user .ana. password$/\1/p" | tail -n 1)"
+     echo "GETFACL $(command -v getfacl 2>/dev/null)"
+     acl() { getfacl -p "$1" 2>/dev/null | awk "/^# owner: /{printf \"owner:%s \", \$3; next} /^# group: /{printf \"grupo:%s \", \$3; next} /^# flags: /{printf \"flags:%s \", \$3; next} /^#/{next} NF{printf \"%s \", \$1}"; }
+     echo "ACL_SRV $(acl /srv)"
+     echo "ACL_FACT $(acl /srv/facturas)"
+     echo "MODO_FACT $(stat -c "%a" /srv/facturas 2>/dev/null)"
+     echo "ANA $(stat -c "%U|%G|%a" /srv/facturas/de-ana.txt 2>/dev/null)"
+     echo "ACL_REP $(acl /srv/reportes)"
+     echo "ACL_DIC $(acl /srv/reportes/diciembre)"
+     echo "BETO $(stat -c "%U" /srv/reportes/diciembre/de-beto.txt 2>/dev/null)"
+     echo "CAMBIOS $(stat -c "%n:%Z" /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/sudoers /etc/sudoers.d /srv/facturas /srv/reportes /srv/reportes/diciembre /srv/facturas/de-ana.txt /srv/facturas/de-beto.txt /srv/reportes/diciembre/de-beto.txt 2>/dev/null | tr "\n" " ")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). No te pongo rojo, pero esto no confirma que los servicios de la R07 sigan bien: míralas con systemctl --failed y vuelve a correr bash verifica 07" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME)
+
+  # --- R8.1 · Grupos, usuarios y membresías ---------------------------------------------
+  for g in facturas operadores; do
+    if [ -n "$(renglon "GRP_${g}")" ]; then
+      si "Existe el grupo ${g} (medí: getent group ${g})"
+    else
+      no "No existe el grupo ${g} (medí: getent group ${g}). Paso 2: sudo groupadd ${g}"
+    fi
+  done
+  for u in ana beto ciro; do
+    fila=$(renglon "USR_${u}"); casa=$(renglon "CASA_${u}")
+    if [ -z "${fila}" ]; then
+      no "No existe el usuario ${u} (medí: getent passwd ${u}). Paso 2: sudo useradd ${u}"
+    elif [ "${fila}" != "${u}:/home/${u}:/bin/bash" ]; then
+      no "El usuario ${u} dice «${fila}»; la lección deja ${u}:/home/${u}:/bin/bash (medí: getent passwd ${u}, carpeta y shell). Paso 2"
+    elif [ "${casa}" != "${u}|700" ]; then
+      no "La carpeta /home/${u} dice «${casa:-no existe}» (dueño|modo); useradd la deja de ${u} con 700 (medí: stat /home/${u}). Paso 2"
+    else
+      si "Existe el usuario ${u}, con /home/${u} suya en 700 y /bin/bash (medí: getent passwd y stat /home/${u})"
+    fi
+  done
+  # wheel da todo sudo: ninguna de las tres cuentas de la lección va ahí (pasos 4 y 7).
+  grupos=" $(renglon GRUPOS_ana) "
+  case "${grupos}" in *" facturas "*) g=si ;; *) g=no ;; esac
+  case "${grupos}" in *" operadores "*) ;; *) g=no ;; esac
+  case "${grupos}" in *" wheel "*) g=wheel ;; esac
+  case "${g}" in
+    si) si "ana está en facturas y en operadores, y no en wheel (medí: id -nG ana)" ;;
+    wheel) no "ana está en wheel, y eso le da todo sudo; la lección solo le deja reiniciar chronyd (medí: id -nG ana). Sácala con sudo gpasswd -d ana wheel" ;;
+    *) no "ana está en «$(renglon GRUPOS_ana)»; la lección la pone en facturas y operadores (medí: id -nG ana). Paso 2: sudo usermod -aG facturas,operadores ana" ;;
+  esac
+  grupos=" $(renglon GRUPOS_beto) "
+  case "${grupos}" in
+    *" wheel "*) no "beto está en wheel, y eso le da todo sudo; la lección no lo pone ahí (medí: id -nG beto). Sácalo con sudo gpasswd -d beto wheel" ;;
+    *" operadores "*) no "beto está en operadores, y la lección no lo pone ahí (medí: id -nG beto). Sácalo con sudo gpasswd -d beto operadores" ;;
+    *" facturas "*) si "beto está en facturas, y no en operadores ni en wheel (medí: id -nG beto)" ;;
+    *) no "beto está en «$(renglon GRUPOS_beto)»; la lección lo pone en facturas (medí: id -nG beto). Paso 2: sudo gpasswd -a beto facturas" ;;
+  esac
+  grupos=" $(renglon GRUPOS_ciro) "
+  case "${grupos}" in
+    *" wheel "*) no "ciro está en wheel, y eso le da todo sudo; la lección no lo pone ahí (medí: id -nG ciro). Sácalo con sudo gpasswd -d ciro wheel" ;;
+    *" facturas "*|*" operadores "*) no "ciro está en «$(renglon GRUPOS_ciro)», y la lección no lo pone en facturas ni en operadores (medí: id -nG ciro). Sácalo con sudo gpasswd -d ciro GRUPO" ;;
+    "  ") no "No pude leer los grupos de ciro (medí: id -nG ciro). Paso 2" ;;
+    *) si "ciro no está en facturas, operadores ni wheel (medí: id -nG ciro)" ;;
+  esac
+  case " $(renglon GRUPOS_TU) " in
+    *" wheel "*) si "Tu usuario ${usuario} sigue en wheel (medí: id -nG). Que sudo te siga dejando depende también de /etc/sudoers, que no leo sin sudo: compruébalo tú con sudo -v" ;;
+    *) no "Tu usuario ${usuario} ya no está en wheel (medí: id -nG, «$(renglon GRUPOS_TU)»). Sin wheel no tienes sudo: entra como root en la consola con la contraseña de la R02 y corre usermod -aG wheel ${usuario}" ;;
+  esac
+  borrado=" $(renglon J_BORRADO) "
+  if [ -n "$(renglon USR_temporal)" ]; then
+    no "El usuario temporal todavía existe (medí: getent passwd temporal). Paso 3: sudo userdel -r temporal"
+  elif [ -n "$(renglon CASA_temporal)" ]; then
+    no "temporal ya no existe, pero su carpeta /home/temporal sigue ahí (medí: stat /home/temporal). Paso 3: la -r de userdel también la borra; ahora quítala con sudo rm -r /home/temporal, escrito a mano"
+  else
+    case "${borrado}" in
+      *" temporal "*) si "Borraste al usuario temporal y su carpeta (medí: getent passwd, stat /home/temporal y el journal, «delete user 'temporal'»)" ;;
+      *) if ! [ "$(renglon J_LEO)" -gt 0 ] 2>/dev/null; then
+           no "No existe el usuario temporal, pero no pude leer el journal para ver que lo borraste (medí: journalctl). Mira abajo por qué no lo leo"
+         else
+           no "No existe el usuario temporal, pero no encontré en el journal que lo hayas borrado (medí: journalctl _COMM=userdel). Paso 3: crea temporal y bórralo con sudo userdel -r temporal"
+         fi ;;
+    esac
+  fi
+
+  # --- R8.1 · Contraseñas y caducidad: los valores viven en /etc/shadow, que solo lee root -----
+  if ! [ "$(renglon J_LEO)" -gt 0 ] 2>/dev/null; then
+    no "No pude leer el journal con tu usuario (medí: journalctl -n 5). Lo lees por estar en wheel; revisa que sigas en wheel y que la bitácora sea persistente (R03)"
+  else
+    clave=" $(renglon J_CLAVE) "; caduca=" $(renglon J_CADUCA) "
+    for u in ana beto ciro; do
+      case "${clave}" in
+        *" ${u} "*) si "El journal dice que le pusiste contraseña a ${u} (medí: journalctl, «password changed for ${u}»)" ;;
+        *) no "No encontré en el journal que le hayas puesto contraseña a ${u} (medí: journalctl _COMM=passwd). Paso 2: sudo passwd ${u}. Si no hiciste la R03, la bitácora no guarda lo de antes del reinicio" ;;
+      esac
+      case "${caduca}" in
+        *" ${u} "*) si "El journal dice que le cambiaste la caducidad a ${u}; los valores no los puedo leer sin sudo: compáralos tú con sudo chage -l ${u} (medí: journalctl, «changed password expiry for ${u}»)" ;;
+        *) no "No encontré en el journal que le hayas cambiado la caducidad a ${u} (medí: journalctl _COMM=chage). Paso 3: el chage de ${u}" ;;
+      esac
+    done
+    case "$(renglon J_BLOQUEO)" in
+      unlock) si "El journal dice que lo último que le hiciste a ana fue desbloquearla; que hoy diga P lo compruebas tú con sudo passwd -S ana (medí: journalctl _COMM=usermod, «unlock user 'ana' password»)" ;;
+      lock) no "La última vez que el journal vio a ana, la bloqueaste con usermod -L y no la desbloqueaste (medí: journalctl _COMM=usermod, «lock user 'ana' password»). Paso 3: sudo usermod -U ana" ;;
+      *) no "No encontré en el journal que hayas bloqueado y desbloqueado a ana (medí: journalctl _COMM=usermod). Paso 3: sudo usermod -L ana y después sudo usermod -U ana" ;;
+    esac
+    # --- R8.1 · sudo por grupo: el archivo de /etc/sudoers.d no se lee sin sudo; su efecto, sí ---
+    n=$(renglon J_SUDO_SI)
+    if [ "${n}" -gt 0 ] 2>/dev/null; then
+      si "El journal dice que ana reinició chronyd con sudo: eso pasó, no dice cómo está la regla hoy (medí: journalctl _COMM=sudo, «ana : … COMMAND=/usr/bin/systemctl restart chronyd»)"
+    else
+      no "No encontré en el journal que ana haya corrido sudo systemctl restart chronyd (medí: journalctl _COMM=sudo). Paso 4: revisa la regla de /etc/sudoers.d/operadores con sudo visudo -c y pruébala como ana"
+    fi
+    n=$(renglon J_SUDO_NO)
+    if [ "${n}" -gt 0 ] 2>/dev/null; then
+      si "Y que sudo le negó a ana un comando fuera de su regla. Cómo está la regla hoy no lo leo sin sudo: que sea para %operadores y que ana no tenga nada más lo compruebas tú con sudo cat /etc/sudoers.d/operadores y sudo -l -U ana (medí: journalctl _COMM=sudo, «ana : command not allowed»)"
+    else
+      no "No encontré en el journal que sudo le haya negado algo a ana (medí: journalctl _COMM=sudo, «command not allowed»). Paso 4: como ana, prueba sudo systemctl stop chronyd"
+    fi
+  fi
+
+  # --- R8.1 · La carpeta compartida, el setgid, la ACL y el umask de ana ------------------------
+  if [ -z "$(renglon GETFACL)" ]; then
+    no "No está getfacl (medí: command -v getfacl). Paso 6: sudo dnf install acl"
+  fi
+  fact=$(renglon ACL_FACT)
+  if [ -z "${fact}" ]; then
+    no "No pude leer /srv/facturas (medí: getfacl -p /srv/facturas). Paso 5: la carpeta, y en el paso 6 la ACL que le deja leer a wheel"
+  else
+    # Con una ACL, el 7 del medio de stat %a es la máscara, no el grupo dueño (acl(5)): el permiso
+    # del grupo facturas se lee en group::.
+    if [ "$(acl_campo "${fact}" owner:)" = "root" ] && [ "$(acl_campo "${fact}" grupo:)" = "facturas" ] && [ "$(renglon MODO_FACT)" = "2770" ] \
+       && [ "$(acl_campo "${fact}" user::)" = "rwx" ] && [ "$(acl_campo "${fact}" group::)" = "rwx" ]; then
+      si "/srv/facturas es de root y del grupo facturas, con modo 2770: drwxrws---, y el grupo facturas tiene rwx en la ACL (medí: getfacl y stat %a)"
+    else
+      no "/srv/facturas es de «$(acl_campo "${fact}" owner:)», del grupo «$(acl_campo "${fact}" grupo:)», con modo «$(renglon MODO_FACT)» y group::«$(acl_campo "${fact}" group::)»; la lección pide root, facturas, 2770 y group::rwx (medí: getfacl y stat %a). Paso 5; si solo falla group::, con una ACL chmod no lo cambia: sudo setfacl -m g::rwx /srv/facturas"
+    fi
+    # Otra entrada con nombre (user:NOMBRE o group:NOMBRE, salvo wheel y facturas) con w y x, y la
+    # máscara con w y x, deja crear y borrar en la carpeta a alguien que no es del equipo.
+    extra=""; mask=$(acl_campo "${fact}" mask::)
+    for e in ${fact}; do
+      case "${e}" in
+        group:wheel:*|group:facturas:*|user::*|group::*) ;;
+        user:?*:*|group:?*:*) if wx "${e##*:}" && { [ -z "${mask}" ] || wx "${mask}"; }; then extra="${extra} ${e}"; fi ;;
+      esac
+    done
+    if [ -n "${extra}" ]; then
+      no "En /srv/facturas, además del grupo facturas, la ACL deja escribir a:${extra} (medí: getfacl). La lección solo agrega group:wheel:r-x: quita lo demás con sudo setfacl -x u:NOMBRE /srv/facturas, o g:GRUPO"
+    fi
+    case "$(acl_campo "${fact}" group:wheel:)|$(acl_campo "${fact}" mask::)|$(acl_campo "${fact}" other::)|${extra}" in
+      "r-x|r"?"x|---|") si "/srv/facturas tiene la ACL group:wheel:r-x, la máscara la deja pasar, ninguna otra entrada con nombre escribe, y nada para los demás (medí: getfacl)" ;;
+      "r-x|r"?"x|---|"?*) ;;
+      *) no "En /srv/facturas, la ACL de wheel dice «$(acl_campo "${fact}" group:wheel:)», la máscara «$(acl_campo "${fact}" mask::)» y la de los demás «$(acl_campo "${fact}" other::)»; la lección pide r-x, una máscara con r y x, y --- (medí: getfacl). Paso 6: sudo setfacl -m g:wheel:rx /srv/facturas" ;;
+    esac
+  fi
+  ana=$(renglon ANA)
+  case "${ana}" in
+    "ana|facturas|660") si "/srv/facturas/de-ana.txt es de ana, del grupo facturas y con 660, lo que deja el umask 007; si vino del .bashrc de ana no lo puedo ver (medí: stat)" ;;
+    ana\|facturas\|*) no "/srv/facturas/de-ana.txt tiene modo $(printf '%s' "${ana}" | cut -d'|' -f3), no 660: lo más probable es que el umask de ana no fuera 007 cuando lo creó (medí: stat). Paso 5: el umask en el .bashrc de ana, y créalo otra vez desde sudo -i -u ana" ;;
+    ana\|*) no "/srv/facturas/de-ana.txt es del grupo $(printf '%s' "${ana}" | cut -d'|' -f2), no de facturas: se creó sin el setgid (medí: stat). Paso 5: sudo chmod g+s /srv/facturas y créalo otra vez" ;;
+    '') no "No existe /srv/facturas/de-ana.txt, o tu usuario no lo puede ver (medí: stat). Pasos 5 y 6" ;;
+    *) no "/srv/facturas/de-ana.txt dice «${ana}» (dueño|grupo|modo); la lección pide ana|facturas|660 (medí: stat). Paso 5: créalo como ana, desde sudo -i -u ana" ;;
+  esac
+
+  # --- R8.2 · beto escribe en diciembre, y nadie más -------------------------------------------
+  rep=$(renglon ACL_REP); dic=$(renglon ACL_DIC)
+  if [ -z "${rep}" ] || [ -z "${dic}" ]; then
+    no "No pude leer /srv/reportes o /srv/reportes/diciembre (medí: getfacl -p). Paso 7: crea el escenario y tu usuario, en wheel, las lee"
+  else
+    if escribe_en_diciembre beto "$(renglon GRUPOS_beto)"; then
+      si "beto puede pasar por /srv/reportes y escribir en diciembre (medí: getfacl de /srv, /srv/reportes y diciembre, id -nG beto, y calculé su acceso con las reglas de las ACL)"
+    else
+      no "beto no puede pasar por /srv/reportes o escribir en diciembre (medí: getfacl de /srv, /srv/reportes y diciembre, e id -nG beto). Paso 7: namei -l /srv/reportes/diciembre te dice dónde se detiene"
+    fi
+    if [ "$(renglon BETO)" = "beto" ]; then
+      si "En diciembre está de-beto.txt, y es de beto (medí: stat)"
+    else
+      no "No encontré /srv/reportes/diciembre/de-beto.txt de beto (medí: stat, «$(renglon BETO)»). Paso 7: escríbelo como beto, desde sudo -i -u beto"
+    fi
+    malos=""
+    for u in ana ciro "${usuario}"; do
+      if [ "${u}" = "${usuario}" ]; then grupos=$(renglon GRUPOS_TU); else grupos=$(renglon "GRUPOS_${u}"); fi
+      escribe_en_diciembre "${u}" "${grupos}" && malos="${malos} ${u}"
+    done
+    # Cualquier cuenta cae en una clase de la ACL de diciembre: dueño (user::), user:NOMBRE, el grupo
+    # dueño o group:NOMBRE, u «otros» (que se revisa abajo). Así que basta mirar cada entrada: si una
+    # trae w y x (y la máscara también), deja crear archivos a alguien más que beto, aunque hoy no
+    # sea ana, ciro ni tú. Con w y sin x no se crea nada (wx). El nombre no cuenta (wheel lleva w).
+    mask=$(acl_campo "${dic}" mask::)
+    for e in ${dic}; do
+      case "${e}" in
+        user:beto:*|user::*|group::*) ;;
+        user:?*:*|group:?*:*) if wx "${e##*:}" && { [ -z "${mask}" ] || wx "${mask}"; }; then malos="${malos} ${e}"; fi ;;
+      esac
+    done
+    if wx "$(acl_campo "${dic}" group::)" && { [ -z "${mask}" ] || wx "${mask}"; }; then malos="${malos} el-grupo-$(acl_campo "${dic}" grupo:)"; fi
+    # El dueño escribe con user::, sin pasar por la máscara. La lección deja diciembre de root.
+    dueno=$(acl_campo "${dic}" owner:)
+    case "${dueno}" in
+      root|beto) ;;
+      *) wx "$(acl_campo "${dic}" user::)" && malos="${malos} el-dueño-${dueno}" ;;
+    esac
+    if [ -z "${malos}" ]; then
+      si "Nadie más escribe en diciembre según su ACL: ni ana, ni ciro, ni ${usuario}, ni otra entrada (medí: getfacl e id -nG, y calculé el acceso con las reglas de acl(5); no lo probé escribiendo)"
+    else
+      no "Además de beto, pueden escribir en diciembre:${malos} (medí: getfacl e id -nG). Paso 7: quita esa entrada con sudo setfacl -x o el permiso de escritura que sobra; si es el dueño, sudo chown root /srv/reportes/diciembre"
+    fi
+    otros="$(acl_campo "${rep}" other::)|$(acl_campo "${dic}" other::)"
+    if [ "${otros}" = "---|---" ]; then
+      si "Los demás («otros») siguen sin ningún permiso en /srv/reportes ni en diciembre (medí: getfacl, other::)"
+    else
+      no "En «otros», /srv/reportes y diciembre dicen «${otros}»; la lección los deja en ---|--- (medí: getfacl, other::). Arreglarlo abriendo a todos no es el arreglo: sudo chmod o= en las dos y usa setfacl -m u:beto:… (paso 7)"
+    fi
+  fi
+
+  # --- Reiniciaste después de los cambios ------------------------------------------------------
+  # Si stat no pudo leer una ruta (no existe, o tu usuario no llega), no sale en CAMBIOS: sin su
+  # fecha no se puede decir que reiniciaste después de cambiarla.
+  cambio=""; faltan=""
+  for ruta in /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/sudoers /etc/sudoers.d /srv/facturas /srv/reportes /srv/reportes/diciembre /srv/facturas/de-ana.txt /srv/facturas/de-beto.txt /srv/reportes/diciembre/de-beto.txt; do
+    case " $(renglon CAMBIOS) " in *" ${ruta}:"*) ;; *) faltan="${faltan} ${ruta}" ;; esac
+  done
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || cambio="${cambio} ${c%:*}" ;;
+    esac
+  done
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «${btime}»)"
+  elif [ -n "${faltan}" ]; then
+    no "No pude leer la fecha de cambio de:${faltan} (medí: stat %Z). Sin ella no puedo saber si reiniciaste después de cambiarla: revisa que exista y que tu usuario, en wheel, llegue a ella (pasos 5 y 7)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). Reinicia con sudo systemctl reboot y vuelve a correr el verifica"
+  else
+    si "Reiniciaste después del último cambio a lo que alcanzo a ver: las cuentas (/etc/passwd, /etc/group, /etc/shadow, /etc/gshadow), /etc/sudoers, la carpeta /etc/sudoers.d, y las carpetas y los archivos de la lección (medí: btime contra su ctime). El archivo /etc/sudoers.d/operadores y los .bashrc no los alcanzo sin sudo: van en tus casillas"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -1628,7 +1956,8 @@ case "${1:-}" in
   05) leccion=05; siguiente=06; shift; verifica_05 "$@" ;;
   06) leccion=06; siguiente=07; shift; verifica_06 "$@" ;;
   07) leccion=07; siguiente=08; shift; verifica_07 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario o bash verifica 07 tu-usuario"; exit 2 ;;
+  08) leccion=08; siguiente=09; shift; verifica_08 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario o bash verifica 08 tu-usuario"; exit 2 ;;
 esac
 
 echo

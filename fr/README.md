@@ -45,6 +45,7 @@ Publiées à ce jour :
 - [05 · Partitions et systèmes de fichiers](05-particiones-y-sistemas-de-archivos.md) : un nouveau disque avec GPT, XFS, ext4, VFAT et swap, montés au démarrage par UUID ou étiquette
 - [06 · LVM : des disques qui grandissent](06-lvm-discos-que-crecen.md) : des volumes physiques, un groupe et un volume logique qui grandit avec son XFS sans le démonter
 - [07 · Réseau et services avec nmcli et systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md) : une seconde carte avec des IPv4 et IPv6 fixes, le nom, /etc/hosts, l'heure avec chrony et des services qui démarrent tout seuls
+- [08 · Utilisateurs, mots de passe et permissions](08-usuarios-contrasenas-y-permisos.md) : comptes et groupes, expiration avec chage, sudo pour un groupe avec visudo, l'umask, un dossier partagé avec setgid et ACL, et une « permission refusée » résolue sans ouvrir le dossier à tout le monde
 
 ## Licence
 

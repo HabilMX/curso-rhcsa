@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 07 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 08 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -730,6 +730,143 @@ ARGUMENTOS_CASO="07 -l" \
 caso "R07 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info07}" "$(adentro07)"
 ARGUMENTOS_CASO="07" \
 caso "R07 sin usuario"           2 "Uso: bash verifica 07 tu-usuario"       "${bueno_info}" "$(adentro07)"
+# --- R08: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R08 cuando todo está bien: se copió de una
+# corrida real contra la máquina de prueba, después de reiniciar (3-dic-2026).
+adentro08() {  # adentro08 [sed sobre la salida buena]
+  printf '%s\n' 'R08 entré' 'ESTADO running' 'BTIME 1796323970' 'USR_ana ana:/home/ana:/bin/bash' \
+    'CASA_ana ana|700' 'GRUPOS_ana ana facturas operadores' 'USR_beto beto:/home/beto:/bin/bash' \
+    'CASA_beto beto|700' 'GRUPOS_beto beto facturas' 'USR_ciro ciro:/home/ciro:/bin/bash' 'CASA_ciro ciro|700' \
+    'GRUPOS_ciro ciro' 'USR_temporal ' 'CASA_temporal ' 'GRUPOS_temporal ' 'GRUPOS_TU alumna wheel' \
+    'GRP_facturas facturas:ana,beto' 'GRP_operadores operadores:ana' 'J_LEO 5' 'J_CADUCA ana beto ciro ' \
+    'J_CLAVE ana beto ciro ' 'J_BORRADO temporal ' 'J_SUDO_SI 1' 'J_SUDO_NO 1' 'J_BLOQUEO unlock' 'GETFACL /usr/bin/getfacl' \
+    'ACL_SRV owner:root grupo:root user::rwx group::r-x other::r-x ' \
+    'ACL_FACT owner:root grupo:facturas flags:-s- user::rwx group::rwx group:wheel:r-x mask::rwx other::--- ' \
+    'MODO_FACT 2770' 'ANA ana|facturas|660' \
+    'ACL_REP owner:root grupo:wheel user::rwx user:beto:--x group::r-x mask::r-x other::--- ' \
+    'ACL_DIC owner:root grupo:wheel user::rwx user:beto:rwx group::r-x mask::rwx other::--- ' 'BETO beto' \
+    'CAMBIOS /etc/passwd:1796323654 /etc/group:1796323654 /etc/shadow:1796323671 /etc/gshadow:1796323654 /etc/sudoers:1796318112 /etc/sudoers.d:1796323689 /srv/facturas:1796323782 /srv/reportes:1796323797 /srv/reportes/diciembre:1796323798 /srv/facturas/de-ana.txt:1796323783 /srv/facturas/de-beto.txt:1796323790 /srv/reportes/diciembre/de-beto.txt:1796323799 ' | sed "${1:-}"
+}
+info08="${bueno_info}
+SnapshotName-1=\"antes-r08\"
+SnapshotUUID-1=\"8\""
+caso08() { ARGUMENTOS_CASO="08 alumna" caso "$@"; }
+caso08 "R08 todo bien"                0 "Lección R08: todo en verde"      "${info08}" "$(adentro08)"
+caso08 "R08 con líneas de Windows"    0 "Lección R08: todo en verde"      "$(printf '%s\n' "${info08}" | sed 's/$/\r/')" "$(adentro08 's/$/\r/')"
+caso08 "R08 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(printf '%s\n' "${info08}" | sed '/^SnapshotName="limpia"/d')" "$(adentro08)"
+caso08 "R08 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info08}" ""
+caso08 "R08 contesta el guion de la R07" 1 "No pude entrar por SSH"       "${info08}" "$(adentro07)"
+caso08 "R08 antes-r08 en verde"       0 "Existe la instantánea «antes-r08»" "${info08}" "$(adentro08)"
+caso08 "R08 sin antes-r08"            1 "No existe la instantánea «antes-r08»" "${bueno_info}" "$(adentro08)"
+caso08 "R08 con antes-r08-2"          0 "Existe la instantánea «antes-r08-2»" "$(printf '%s\n' "${info08}" | sed 's/"antes-r08"/"antes-r08-2"/')" "$(adentro08)"
+caso08 "R08 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info08}" "$(adentro08)"
+caso08 "R08 modo de emergencia"       1 "El sistema dice «maintenance»"   "${info08}" "$(adentro08 's/^ESTADO .*/ESTADO maintenance/')"
+caso08 "R08 arranque sin terminar"    1 "no terminó de arrancar en 90 segundos" "${info08}" "$(adentro08 's/^ESTADO .*/ESTADO /')"
+caso08 "R08 grupo facturas en verde"  0 "Existe el grupo facturas"        "${info08}" "$(adentro08)"
+caso08 "R08 sin grupo facturas"       1 "No existe el grupo facturas"     "${info08}" "$(adentro08 's/^GRP_facturas .*/GRP_facturas /')"
+caso08 "R08 sin grupo operadores"     1 "No existe el grupo operadores"   "${info08}" "$(adentro08 's/^GRP_operadores .*/GRP_operadores /')"
+caso08 "R08 usuario ana en verde"     0 "Existe el usuario ana, con /home/ana suya en 700 y /bin/bash" "${info08}" "$(adentro08)"
+caso08 "R08 sin usuario ana"          1 "No existe el usuario ana"        "${info08}" "$(adentro08 's/^USR_ana .*/USR_ana /')"
+caso08 "R08 beto con otro shell"      1 "El usuario beto dice «beto:/home/beto:/bin/sh»" "${info08}" "$(adentro08 's/^USR_beto .*/USR_beto beto:\/home\/beto:\/bin\/sh/')"
+caso08 "R08 casa de ciro abierta"     1 "La carpeta /home/ciro dice «ciro|755»" "${info08}" "$(adentro08 's/^CASA_ciro .*/CASA_ciro ciro|755/')"
+caso08 "R08 casa de ciro sin crear"   1 "La carpeta /home/ciro dice «no existe»" "${info08}" "$(adentro08 's/^CASA_ciro .*/CASA_ciro /')"
+caso08 "R08 grupos de ana en verde"   0 "ana está en facturas y en operadores" "${info08}" "$(adentro08)"
+caso08 "R08 ana sin operadores"       1 "ana está en «ana facturas»"      "${info08}" "$(adentro08 's/^GRUPOS_ana .*/GRUPOS_ana ana facturas/')"
+caso08 "R08 ana sin facturas"         1 "ana está en «ana operadores»"    "${info08}" "$(adentro08 's/^GRUPOS_ana .*/GRUPOS_ana ana operadores/')"
+caso08 "R08 grupos de beto en verde"  0 "beto está en facturas, y no en operadores ni en wheel" "${info08}" "$(adentro08)"
+caso08 "R08 beto en operadores"       1 "beto está en operadores, y la lección no lo pone ahí" "${info08}" "$(adentro08 's/^GRUPOS_beto .*/GRUPOS_beto beto facturas operadores/')"
+caso08 "R08 beto sin facturas"        1 "beto está en «beto»; la lección lo pone en facturas" "${info08}" "$(adentro08 's/^GRUPOS_beto .*/GRUPOS_beto beto/')"
+caso08 "R08 ciro en verde"            0 "ciro no está en facturas, operadores ni wheel" "${info08}" "$(adentro08)"
+caso08 "R08 ciro en facturas"         1 "ciro está en «ciro facturas»"    "${info08}" "$(adentro08 's/^GRUPOS_ciro .*/GRUPOS_ciro ciro facturas/')"
+caso08 "R08 grupos de ciro sin leer"  1 "No pude leer los grupos de ciro" "${info08}" "$(adentro08 's/^GRUPOS_ciro .*/GRUPOS_ciro /')"
+caso08 "R08 tu usuario en wheel en verde" 0 "Tu usuario alumna sigue en wheel (medí: id -nG). Que sudo te siga dejando depende también de /etc/sudoers" "${info08}" "$(adentro08)"
+caso08 "R08 tu usuario sin wheel"     1 "Tu usuario alumna ya no está en wheel" "${info08}" "$(adentro08 's/^GRUPOS_TU .*/GRUPOS_TU alumna/')"
+caso08 "R08 temporal borrado en verde" 0 "Borraste al usuario temporal y su carpeta" "${info08}" "$(adentro08)"
+caso08 "R08 temporal sigue"           1 "El usuario temporal todavía existe" "${info08}" "$(adentro08 's/^USR_temporal .*/USR_temporal temporal:\/home\/temporal:\/bin\/bash/')"
+caso08 "R08 casa de temporal sigue"   1 "su carpeta /home/temporal sigue ahí" "${info08}" "$(adentro08 's/^CASA_temporal .*/CASA_temporal 1004|700/')"
+caso08 "R08 temporal nunca creado"    1 "no encontré en el journal que lo hayas borrado" "${info08}" "$(adentro08 's/^J_BORRADO .*/J_BORRADO /')"
+caso08 "R08 journal sin leer"         1 "No pude leer el journal con tu usuario" "${info08}" "$(adentro08 's/^J_LEO .*/J_LEO 0/')"
+caso08 "R08 contraseña de beto en verde" 0 "El journal dice que le pusiste contraseña a beto"  "${info08}" "$(adentro08)"
+caso08 "R08 beto sin contraseña"      1 "No encontré en el journal que le hayas puesto contraseña a beto" "${info08}" "$(adentro08 's/^J_CLAVE .*/J_CLAVE ana ciro /')"
+caso08 "R08 caducidad de ciro en verde" 0 "El journal dice que le cambiaste la caducidad a ciro; los valores no los puedo leer sin sudo" "${info08}" "$(adentro08)"
+caso08 "R08 ciro sin caducidad"       1 "No encontré en el journal que le hayas cambiado la caducidad a ciro" "${info08}" "$(adentro08 's/^J_CADUCA .*/J_CADUCA ana beto /')"
+caso08 "R08 sudo de ana en verde"     0 "El journal dice que ana reinició chronyd con sudo: eso pasó, no dice cómo está la regla hoy" "${info08}" "$(adentro08)"
+caso08 "R08 ana sin sudo"             1 "No encontré en el journal que ana haya corrido sudo systemctl restart chronyd" "${info08}" "$(adentro08 's/^J_SUDO_SI .*/J_SUDO_SI 0/')"
+caso08 "R08 sudo negado en verde"     0 "Y que sudo le negó a ana un comando fuera de su regla. Cómo está la regla hoy no lo leo sin sudo: que sea para %operadores y que ana no tenga nada más lo compruebas tú con sudo cat /etc/sudoers.d/operadores y sudo -l -U ana" "${info08}" "$(adentro08)"
+caso08 "R08 sudo nunca negó"          1 "No encontré en el journal que sudo le haya negado algo a ana" "${info08}" "$(adentro08 's/^J_SUDO_NO .*/J_SUDO_NO 0/')"
+caso08 "R08 sin getfacl"              1 "No está getfacl"                 "${info08}" "$(adentro08 's/^GETFACL .*/GETFACL /')"
+caso08 "R08 facturas en verde"        0 "/srv/facturas es de root y del grupo facturas, con modo 2770" "${info08}" "$(adentro08)"
+caso08 "R08 facturas sin setgid"      1 "con modo «770» y group::«rwx»; la lección pide root, facturas, 2770 y group::rwx" "${info08}" "$(adentro08 's/^MODO_FACT .*/MODO_FACT 770/')"
+caso08 "R08 facturas del grupo root"  1 "del grupo «root»"                "${info08}" "$(adentro08 's/grupo:facturas/grupo:root/')"
+caso08 "R08 facturas sin leer"        1 "No pude leer /srv/facturas"      "${info08}" "$(adentro08 's/^ACL_FACT .*/ACL_FACT /')"
+caso08 "R08 ACL de wheel en verde"    0 "/srv/facturas tiene la ACL group:wheel:r-x, la máscara la deja pasar, ninguna otra entrada con nombre escribe, y nada para los demás" "${info08}" "$(adentro08)"
+caso08 "R08 facturas sin ACL de wheel" 1 "la ACL de wheel dice «», la máscara «» y la de los demás «---»" "${info08}" "$(adentro08 's/ group:wheel:r-x mask::rwx//')"
+caso08 "R08 facturas abierta a otros" 1 "y la de los demás «r-x»"         "${info08}" "$(adentro08 '/^ACL_FACT /s/other::---/other::r-x/')"
+caso08 "R08 archivo de ana en verde"  0 "es de ana, del grupo facturas y con 660, lo que deja el umask 007; si vino del .bashrc de ana no lo puedo ver" "${info08}" "$(adentro08)"
+caso08 "R08 archivo de ana con 644"   1 "tiene modo 644, no 660: lo más probable es que el umask de ana no fuera 007" "${info08}" "$(adentro08 's/^ANA .*/ANA ana|facturas|644/')"
+caso08 "R08 archivo de ana sin setgid" 1 "es del grupo ana, no de facturas: se creó sin el setgid" "${info08}" "$(adentro08 's/^ANA .*/ANA ana|ana|660/')"
+caso08 "R08 sin archivo de ana"       1 "No existe /srv/facturas/de-ana.txt" "${info08}" "$(adentro08 's/^ANA .*/ANA /')"
+caso08 "R08 archivo de ana de otro"   1 "/srv/facturas/de-ana.txt dice «root|facturas|660»" "${info08}" "$(adentro08 's/^ANA .*/ANA root|facturas|660/')"
+caso08 "R08 beto escribe en verde"    0 "beto puede pasar por /srv/reportes y escribir en diciembre" "${info08}" "$(adentro08)"
+caso08 "R08 escenario sin arreglar"   1 "beto no puede pasar por /srv/reportes o escribir en diciembre" "${info08}" "$(adentro08 's/ user:beto:--x//;s/ user:beto:rwx//;s/ mask::r-x//;/^ACL_DIC /s/ mask::rwx//')"
+caso08 "R08 beto sin paso por reportes" 1 "beto no puede pasar por /srv/reportes" "${info08}" "$(adentro08 '/^ACL_REP /s/ user:beto:--x//')"
+caso08 "R08 la máscara le quita la w a beto" 1 "beto no puede pasar por /srv/reportes o escribir en diciembre" "${info08}" "$(adentro08 '/^ACL_DIC /s/mask::rwx/mask::r-x/')"
+caso08 "R08 reportes sin leer"        1 "No pude leer /srv/reportes o /srv/reportes/diciembre" "${info08}" "$(adentro08 's/^ACL_DIC .*/ACL_DIC /')"
+caso08 "R08 archivo de beto en verde" 0 "En diciembre está de-beto.txt, y es de beto" "${info08}" "$(adentro08)"
+caso08 "R08 sin archivo de beto"      1 "No encontré /srv/reportes/diciembre/de-beto.txt de beto" "${info08}" "$(adentro08 's/^BETO .*/BETO /')"
+caso08 "R08 nadie más en verde"       0 "Nadie más escribe en diciembre según su ACL: ni ana, ni ciro, ni alumna" "${info08}" "$(adentro08)"
+caso08 "R08 ana también escribe"      1 "pueden escribir en diciembre: ana user:ana:rwx" "${info08}" "$(adentro08 '/^ACL_REP /s/user:beto:--x/user:beto:--x user:ana:--x/;/^ACL_DIC /s/user:beto:rwx/user:beto:rwx user:ana:rwx/')"
+caso08 "R08 wheel escribe en diciembre" 1 "pueden escribir en diciembre: alumna el-grupo-wheel" "${info08}" "$(adentro08 '/^ACL_DIC /s/group::r-x/group::rwx/')"
+caso08 "R08 un grupo nombrado escribe" 1 "pueden escribir en diciembre: group:facturas:rwx" "${info08}" "$(adentro08 '/^ACL_DIC /s/group::r-x/group::r-x group:facturas:rwx/')"
+caso08 "R08 grupo nombrado con w en el nombre, sin escribir" 0 "Nadie más escribe en diciembre" "${info08}" "$(adentro08 '/^ACL_DIC /s/group::r-x/group::r-x group:wheel:r-x/')"
+caso08 "R08 abierto a todos"          1 "pueden escribir en diciembre: ana ciro" "${info08}" "$(adentro08 '/^ACL_REP /s/other::---/other::rwx/;/^ACL_DIC /s/other::---/other::rwx/')"
+caso08 "R08 otros en verde"           0 "Los demás («otros») siguen sin ningún permiso en /srv/reportes ni en diciembre" "${info08}" "$(adentro08)"
+caso08 "R08 otros pueden entrar"      1 "/srv/reportes y diciembre dicen «--x|---»" "${info08}" "$(adentro08 '/^ACL_REP /s/other::---/other::--x/')"
+caso08 "R08 reinicio en verde"        0 "Reiniciaste después del último cambio a lo que alcanzo a ver: las cuentas (/etc/passwd, /etc/group, /etc/shadow, /etc/gshadow), /etc/sudoers, la carpeta /etc/sudoers.d, y las carpetas y los archivos de la lección" "${info08}" "$(adentro08)"
+caso08 "R08 sudoers.d cambió sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/sudoers.d" "${info08}" "$(adentro08 's/\/etc\/sudoers.d:[0-9]*/\/etc\/sudoers.d:1796324000/')"
+# Lo que un reinicio no borra del journal no prueba el estado de hoy: una cuenta bloqueada o un
+# cambio a /etc/shadow o /etc/sudoers después del reinicio tienen que salir en rojo.
+caso08 "R08 ana desbloqueada en verde" 0 "El journal dice que lo último que le hiciste a ana fue desbloquearla" "${info08}" "$(adentro08)"
+caso08 "R08 ana bloqueada al final"   1 "La última vez que el journal vio a ana, la bloqueaste" "${info08}" "$(adentro08 's/^J_BLOQUEO .*/J_BLOQUEO lock/')"
+# Las tres cuentas de la lección fuera de wheel: wheel da todo sudo, y meter a beto ahí es justo
+# el arreglo equivocado del paso 7.
+caso08 "R08 ana en wheel"             1 "ana está en wheel, y eso le da todo sudo" "${info08}" "$(adentro08 's/^GRUPOS_ana .*/GRUPOS_ana ana facturas operadores wheel/')"
+caso08 "R08 beto en wheel"            1 "beto está en wheel, y eso le da todo sudo" "${info08}" "$(adentro08 's/^GRUPOS_beto .*/GRUPOS_beto beto facturas wheel/')"
+caso08 "R08 ciro en wheel"            1 "ciro está en wheel, y eso le da todo sudo" "${info08}" "$(adentro08 's/^GRUPOS_ciro .*/GRUPOS_ciro ciro wheel/')"
+# Con ACL, stat %a muestra la máscara, no group::. El grupo facturas sin w sigue diciendo 2770.
+caso08 "R08 facturas sin w en group:: y 2770" 1 "group::«r-x»; la lección pide root, facturas, 2770 y group::rwx" "${info08}" "$(adentro08 '/^ACL_FACT /s/group::rwx/group::r-x/')"
+caso08 "R08 la máscara de facturas tapa a wheel" 1 "la máscara «---»" "${info08}" "$(adentro08 '/^ACL_FACT /s/mask::rwx/mask::---/')"
+# acl(5): el grupo dueño puede tener además su entrada group:NOMBRE, y cuenta.
+caso08 "R08 beto pasa por la entrada nombrada del grupo dueño" 0 "beto puede pasar por /srv/reportes y escribir en diciembre" "${info08}" "$(adentro08 '/^ACL_REP /s/.*/ACL_REP owner:root grupo:facturas user::rwx group::--- group:facturas:--x mask::--x other::--- /')"
+# El dueño de diciembre escribe con user::, sin máscara.
+caso08 "R08 diciembre de otra cuenta" 1 "pueden escribir en diciembre: el-dueño-ciro" "${info08}" "$(adentro08 '/^ACL_DIC /s/owner:root/owner:ciro/')"
+caso08 "R08 diciembre de beto"        0 "Nadie más escribe en diciembre" "${info08}" "$(adentro08 '/^ACL_DIC /s/owner:root/owner:beto/')"
+# Una ruta que stat no pudo leer no puede dar un verde de «reiniciaste después».
+caso08 "R08 diciembre sin fecha de cambio" 1 "No pude leer la fecha de cambio de: /srv/reportes/diciembre" "${info08}" "$(adentro08 's/ \/srv\/reportes\/diciembre:[0-9]*//')"
+caso08 "R08 sin las carpetas de la lección" 1 "No pude leer la fecha de cambio de: /srv/facturas /srv/reportes /srv/reportes/diciembre" "${info08}" "$(adentro08 's/ \/srv\/[^ ]*//g')"
+# Sin journal, el renglón de temporal no manda a recrearla.
+caso08 "R08 temporal sin poder leer el journal" 1 "no pude leer el journal para ver que lo borraste" "${info08}" "$(adentro08 's/^J_LEO .*/J_LEO 0/;s/^J_BORRADO .*/J_BORRADO /')"
+caso08 "R08 sin bloquear ni desbloquear" 1 "No encontré en el journal que hayas bloqueado y desbloqueado a ana" "${info08}" "$(adentro08 's/^J_BLOQUEO .*/J_BLOQUEO /')"
+caso08 "R08 shadow cambió sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/shadow" "${info08}" "$(adentro08 's/\/etc\/shadow:[0-9]*/\/etc\/shadow:1796324000/')"
+caso08 "R08 sudoers cambió sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/sudoers " "${info08}" "$(adentro08 's/\/etc\/sudoers:[0-9]*/\/etc\/sudoers:1796324000/')"
+caso08 "R08 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info08}" "$(adentro08 's/^BTIME .*/BTIME /')"
+caso08 "R08 fechas sin leer"          1 "No pude comparar las fechas de cambio con el arranque" "${info08}" "$(adentro08 's/^CAMBIOS .*/CAMBIOS /')"
+# Otra entrada con nombre que escribe en /srv/facturas: el renglón de wheel no la ve (acl(5)).
+caso08 "R08 facturas con otra cuenta que escribe" 1 "En /srv/facturas, además del grupo facturas, la ACL deja escribir a: user:ciro:rwx" "${info08}" "$(adentro08 '/^ACL_FACT /s/group::rwx/group::rwx user:ciro:rwx/')"
+caso08 "R08 facturas con otro grupo que escribe" 1 "la ACL deja escribir a: group:operadores:rwx" "${info08}" "$(adentro08 '/^ACL_FACT /s/group:wheel:r-x/group:wheel:r-x group:operadores:rwx/')"
+caso08 "R08 facturas con otra entrada que solo lee" 0 "ninguna otra entrada con nombre escribe" "${info08}" "$(adentro08 '/^ACL_FACT /s/group::rwx/group::rwx user:ciro:r-x/')"
+# En una carpeta, crear pide w y x: una entrada con w y sin x no deja escribir a nadie.
+caso08 "R08 entrada con w y sin x en diciembre" 0 "Nadie más escribe en diciembre según su ACL" "${info08}" "$(adentro08 '/^ACL_DIC /s/group::r-x/group::r-x group:facturas:rw-/')"
+caso08 "R08 grupo dueño con w y sin x en diciembre" 0 "Nadie más escribe en diciembre según su ACL" "${info08}" "$(adentro08 '/^ACL_DIC /s/group::r-x/group::rw-/')"
+# Los archivos de la lección que tu usuario alcanza entran en la revisión del reinicio.
+caso08 "R08 archivo de ana sin fecha de cambio" 1 "No pude leer la fecha de cambio de: /srv/facturas/de-ana.txt" "${info08}" "$(adentro08 's/ \/srv\/facturas\/de-ana.txt:[0-9]*//')"
+caso08 "R08 reporte de beto cambió sin reiniciar" 1 "Cambió después del arranque de hoy: /srv/reportes/diciembre/de-beto.txt" "${info08}" "$(adentro08 's/\/srv\/reportes\/diciembre\/de-beto.txt:[0-9]*/\/srv\/reportes\/diciembre\/de-beto.txt:1796324000/')"
+# degraded no es rojo, pero no se lee como «todo bien»: manda a revisar la R07.
+caso08 "R08 degradado: aviso, no rojo" 0 "esto no confirma que los servicios de la R07 sigan bien" "${info08}" "$(adentro08 's/^ESTADO .*/ESTADO degraded/')"
+ARGUMENTOS_CASO="08 -l" \
+caso "R08 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info08}" "$(adentro08)"
+ARGUMENTOS_CASO="08" \
+caso "R08 sin usuario"           2 "Uso: bash verifica 08 tu-usuario"       "${bueno_info}" "$(adentro08)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -737,5 +874,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 487 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 588 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

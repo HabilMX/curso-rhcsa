@@ -44,6 +44,7 @@
 - [05 · Дялове и файлови системи](05-particiones-y-sistemas-de-archivos.md): нов диск с GPT, XFS, ext4, VFAT и swap, монтирани при стартиране по UUID или етикет
 - [06 · LVM: дискове, които растат](06-lvm-discos-que-crecen.md): физически томове, една група и един логически том, който расте със своя XFS без да се демонтира
 - [07 · Мрежа и услуги с nmcli и systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): втора мрежова карта с фиксирани IPv4 и IPv6, името, /etc/hosts, часът с chrony и услуги, които стартират сами
+- [08 · Потребители, пароли и права](08-usuarios-contrasenas-y-permisos.md): акаунти и групи, изтичане с chage, sudo за група с visudo, umask, споделена папка със setgid и ACL, и един «отказан достъп», решен без да се отваря папката за всички
 
 ## Лиценз
 

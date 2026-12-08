@@ -42,6 +42,7 @@ publican aquí conforme quedan probadas; el temario completo está en la página
 - [05 · Particiones y sistemas de archivos](05-particiones-y-sistemas-de-archivos.md): un disco nuevo con GPT, XFS, ext4, VFAT y swap, montados al arrancar por UUID o etiqueta
 - [06 · LVM: discos que crecen](06-lvm-discos-que-crecen.md): volúmenes físicos, un grupo y un volumen lógico que crece con su XFS sin desmontarlo
 - [07 · Red y servicios con nmcli y systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): una segunda tarjeta con IPv4 e IPv6 fijas, el nombre, /etc/hosts, la hora con chrony y servicios que arrancan solos
+- [08 · Usuarios, contraseñas y permisos](08-usuarios-contrasenas-y-permisos.md): cuentas y grupos, caducidad con chage, sudo para un grupo con visudo, el umask, una carpeta compartida con setgid y ACL, y un «permiso denegado» resuelto sin abrirle la carpeta a todos
 
 ## Licencia
 
