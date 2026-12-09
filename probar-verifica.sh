@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 08 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 09 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -38,16 +38,66 @@ EOF
 cat > "${tmp}/bin/ssh" <<EOF
 #!/usr/bin/env bash
 case "\$*" in *"su - root"*) exit "\$(cat "${tmp}/rc_root" 2>/dev/null || echo 0)" ;; esac
+# La entrada solo con llave de la R09 contesta lo que diga \${tmp}/llave (o la niega si no existe).
+# Si existe \${tmp}/solo_agente, la llave buena solo está en tu agente o en tu ~/.ssh/config: entra
+# si no se apartan los dos (-F /dev/null e IdentityAgent=none), como se midió en alma.
+case "\$*" in *"PreferredAuthentications=publickey"*)
+  if [ -f "${tmp}/solo_agente" ]; then
+    case "\$*" in *"-F /dev/null"*"IdentityAgent=none"*)
+      echo "alumna@127.0.0.1: Permission denied (publickey,gssapi-keyex,gssapi-with-mic,password)."; exit 255 ;; esac
+  fi
+  [ -f "${tmp}/llave" ] || { echo "alumna@127.0.0.1: Permission denied (publickey,gssapi-keyex,gssapi-with-mic,password)."; exit 255; }
+  cat "${tmp}/llave"; exit 0 ;; esac
+# Si existe \${tmp}/maestra, tu ~/.ssh/config tiene ControlMaster y ya hay una conexión abierta:
+# toda entrada que no aparte tu config (-F /dev/null) la reusa y entra sin preguntar nada a sshd.
+if [ -f "${tmp}/maestra" ]; then
+  case "\$*" in *"-F /dev/null"*) ;; *) [ -f "${tmp}/adentro" ] && { cat "${tmp}/adentro"; exit 0; } ;; esac
+fi
+# Si existe \${tmp}/sin_contrasena, alma ya no acepta contraseña: la entrada que la pide sola
+# (PubkeyAuthentication=no) se niega con lo que dice sshd; sin esa opción, entra con una llave.
+if [ -f "${tmp}/sin_contrasena" ]; then
+  case "\$*" in *"PubkeyAuthentication=no"*)
+    echo "alumna@127.0.0.1: Permission denied (publickey,gssapi-keyex,gssapi-with-mic)."; exit 255 ;; esac
+fi
 [ -f "${tmp}/adentro" ] || exit 255
 cat "${tmp}/adentro"
 EOF
 # El ssh-keygen de mentira dice que la huella ya se conoce, salvo si existe ${tmp}/desconocido.
+# Para la R09: -y (¿la llave abre con frase vacía?) termina como diga ${tmp}/rc_y (255 si no
+# existe: tiene frase) y, si falla, dice lo que diga ${tmp}/y_err (si no existe, lo que dice
+# OpenSSH 10.5 con una frase equivocada); -lf imprime ${tmp}/huella, salvo si se le pregunta
+# por la privada (sin .pub al final) y existe ${tmp}/huella_privada: entonces imprime ésa.
 cat > "${tmp}/bin/ssh-keygen" <<EOF
 #!/usr/bin/env bash
+case "\$1" in
+  -y) rc="\$(cat "${tmp}/rc_y" 2>/dev/null || echo 255)"
+      if [ "\${rc}" != 0 ]; then
+        # (Antes era «cat … 2>/dev/null >&2», que mandaba el texto a /dev/null: nunca llegaba.)
+        if [ -f "${tmp}/y_err" ]; then cat "${tmp}/y_err" >&2
+        else echo "Load key \"\${5:-llave}\": incorrect passphrase supplied to decrypt private key" >&2; fi
+      fi
+      exit "\${rc}" ;;
+  -lf) case "\${2:-}" in *.pub) ;; *) [ -f "${tmp}/huella_privada" ] && { cat "${tmp}/huella_privada"; exit 0; } ;; esac
+       cat "${tmp}/huella" 2>/dev/null || exit 1; exit 0 ;;
+esac
 [ -f "${tmp}/desconocido" ] && exit 1
 exit 0
 EOF
-chmod +x "${tmp}/bin/VBoxManage" "${tmp}/bin/ssh" "${tmp}/bin/ssh-keygen"
+# uname y ln de mentira, para la R09 en Windows: si existe ${tmp}/windows, uname dice lo que dice
+# Git Bash, y ln -s hace lo que hace ahí por omisión, una COPIA del archivo (y lo anota en
+# ${tmp}/ln_copio). Si no existe, son los de verdad.
+uname_real=$(command -v uname); ln_real=$(command -v ln)
+cat > "${tmp}/bin/uname" <<EOF
+#!/usr/bin/env bash
+[ -f "${tmp}/windows" ] && { echo "MINGW64_NT-10.0-26100"; exit 0; }
+exec "${uname_real}" "\$@"
+EOF
+cat > "${tmp}/bin/ln" <<EOF
+#!/usr/bin/env bash
+if [ -f "${tmp}/windows" ] && [ "\${1:-}" = "-s" ]; then cp "\$2" "\$3" && touch "${tmp}/ln_copio"; exit; fi
+exec "${ln_real}" "\$@"
+EOF
+chmod +x "${tmp}/bin/VBoxManage" "${tmp}/bin/ssh" "${tmp}/bin/ssh-keygen" "${tmp}/bin/uname" "${tmp}/bin/ln"
 
 # Un puerto donde no escucha nadie: se abre y se cierra antes de usarlo.
 cerrado=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
@@ -102,12 +152,13 @@ caso() {  # caso «nombre» rc-esperado «texto que debe aparecer» info adentro
   rm -f "${tmp}/info" "${tmp}/adentro"
   [ -n "$4" ] && printf '%s\n' "$4" > "${tmp}/info"
   [ -n "$5" ] && printf '%s\n' "$5" > "${tmp}/adentro"
-  salida=$(PATH="${tmp}/bin:${PATH}" VERIFICA_PUERTO_PRUEBA="${puerto_caso}" bash ./verifica ${argumentos} < /dev/null 2>&1); rc=$?
+  salida=$(PATH="${tmp}/bin:${PATH}" VERIFICA_PUERTO_PRUEBA="${puerto_caso}" "${BASH_CASO:-bash}" ./verifica ${argumentos} < /dev/null 2>&1); rc=$?
   casos=$((casos + 1))
-  if [ "${rc}" -eq "${esperado}" ] && printf '%s\n' "${salida}" | grep -qF -- "${texto}"; then
+  if [ "${rc}" -eq "${esperado}" ] && printf '%s\n' "${salida}" | grep -qF -- "${texto}" \
+     && { [ -z "${NO_DEBE_CASO:-}" ] || ! printf '%s\n' "${salida}" | grep -qF -- "${NO_DEBE_CASO}"; }; then
     echo "✅ ${nombre} (rc=${rc})"
   else
-    echo "❌ ${nombre}: esperaba rc=${esperado} y «${texto}»; salió rc=${rc}"; printf '%s\n' "${salida}" | sed 's/^/     /'
+    echo "❌ ${nombre}: esperaba rc=${esperado} y «${texto}»${NO_DEBE_CASO:+, sin «${NO_DEBE_CASO}»}; salió rc=${rc}"; printf '%s\n' "${salida}" | sed 's/^/     /'
     fallas=$((fallas + 1))
   fi
 }
@@ -867,6 +918,270 @@ ARGUMENTOS_CASO="08 -l" \
 caso "R08 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info08}" "$(adentro08)"
 ARGUMENTOS_CASO="08" \
 caso "R08 sin usuario"           2 "Uso: bash verifica 08 tu-usuario"       "${bueno_info}" "$(adentro08)"
+# --- R09: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Tu computadora de mentira: una carpeta con la llave (de mentira: el ssh-keygen de mentira
+# contesta por ella) y los dos archivos de la lección. Es el HOME de los casos de la R09.
+casa09="${tmp}/casa09"
+mkdir -p "${casa09}/.ssh" "${casa09}/rhcsa-r09"
+printf 'llave de mentira\n' > "${casa09}/.ssh/alma_r09"; chmod 600 "${casa09}/.ssh/alma_r09"
+printf 'ssh-ed25519 AAAA llave de la R09\n' > "${casa09}/.ssh/alma_r09.pub"
+printf '<h1>alma funciona</h1>\n' > "${casa09}/rhcsa-r09/estado.html"
+printf 'bash-5.2.37-1.el10.aarch64\nopenssh-9.9p1-12.el10.aarch64\n' > "${casa09}/rhcsa-r09/paquetes.txt"
+suma09() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+huella09='SHA256:4j0KFp/hYHSYhazRLDGKQFID8S+ddKIavO6l3Q2xOCI'
+# Lo que contesta la máquina virtual de la R09 cuando todo está bien: se copió de una corrida
+# real contra la máquina de prueba, después de reiniciar (7-dic-2026); solo la suma de
+# paquetes.txt es la del archivo de mentira de arriba. ZONA es lo que contestaba el guion de antes
+# (la primera ruta de omisión); RUTAS, ZONAS y OMISION, el de ahora (8-dic-2026).
+adentro09() {  # adentro09 [sed sobre la salida buena]
+  printf '%s\n' 'R09 entré' 'ESTADO running' 'BTIME 1796709554' 'CASA alumna|700' 'SSHDIR alumna|700' \
+    'AK alumna|600' 'AK_LEO si' "AK_HUELLAS ${huella09} " \
+    'SUMA_ESTADO 50bd9225a83eca960c505a07bdc4bfbd5e833391e5f514d8d5c3748e65aaf4bf' \
+    "SUMA_PAQUETES $(suma09 "${casa09}/rhcsa-r09/paquetes.txt")" \
+    'SUMA_WEB 50bd9225a83eca960c505a07bdc4bfbd5e833391e5f514d8d5c3748e65aaf4bf' \
+    'HTTPD enabled|active' 'ESCUCHA80 1' 'FIREWALLD enabled|active' 'ZONA enp0s8|public|public' \
+    'RUTAS default via 10.0.2.2 dev enp0s8 proto dhcp src 10.0.2.15 metric 100 ;default via 10.70.0.1 dev enp0s9 proto static metric 200 ;' \
+    'ZONAS enp0s8|public enp0s9|public lo| ' 'OMISION public' \
+    'CAMBIOS .ssh:1796708809 .ssh/authorized_keys:1796709475 r09/estado.html:1796709432 r09/paquetes.txt:1796708866 /var/www/html/estado.html:1796708891 /etc/systemd/system/multi-user.target.wants/httpd.service:1796708890 ' \
+    | sed "${1:-}"
+}
+info09="${bueno_info}
+Forwarding(1)=\"web,tcp,127.0.0.1,8080,,80\"
+SnapshotName-1=\"antes-r09\"
+SnapshotUUID-1=\"9\""
+cambia09() { printf '%s\n' "${info09}" | sed "$1"; }
+# Un servidor web de mentira en otro puerto libre. Contesta según ${tmp}/web: 200 (estado.html),
+# 404, otro (200 con otro texto), vacio (200 sin nada), callado (acepta y no dice nada: así se ve el firewall
+# cerrado a través del reenvío) o corta (acepta y cierra: así se ve httpd apagado).
+web09=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+python3 - "${web09}" "${tmp}/web" <<'PY' &
+import socket, sys, threading, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(16)
+def atiende(c):
+    try:
+        modo = open(sys.argv[2]).read().strip()
+    except OSError:
+        modo = "200"
+    c.recv(4096)
+    if modo == "callado":
+        time.sleep(8)
+    elif modo != "corta":
+        estado, cuerpo = {"404": ("404 Not Found", "<h1>no</h1>\n"), "otro": ("200 OK", "<h1>otra cosa</h1>\n"), "vacio": ("200 OK", "")}.get(modo, ("200 OK", "<h1>alma funciona</h1>\n"))
+        c.sendall(("HTTP/1.1 %s\r\nContent-Type: text/html\r\n\r\n%s" % (estado, cuerpo)).encode())
+    c.close()
+while True:
+    c, _ = s.accept(); threading.Thread(target=atiende, args=(c,), daemon=True).start()
+PY
+web09_pid=$!; disown "${web09_pid}" 2>/dev/null
+trap 'kill "${servidor_pid:-0}" "${web09_pid:-0}" 2>/dev/null; rm -rf "${tmp}"' EXIT
+sleep 1
+export VERIFICA_WEB_PUERTO_PRUEBA="${web09}"
+printf '256 %s llave de la R09 (ED25519)\n' "${huella09}" > "${tmp}/huella"
+echo "R09LLAVE entré" > "${tmp}/llave"
+caso09() { HOME="${casa09}" ARGUMENTOS_CASO="09 alumna" caso "$@"; }
+web() { echo "$1" > "${tmp}/web"; }
+web 200
+
+caso09 "R09 todo bien"                0 "Lección R09: todo en verde"      "${info09}" "$(adentro09)"
+# El verifica no lee las reglas del firewall (piden sudo): con cockpit y un 9999/tcp de más, el
+# anterior decía «todo en verde» sin más (medido en alma). El verde ahora recuerda lo que no midió.
+caso09 "R09 el verde recuerda lo que no mide" 0 "no dice que en el firewall esté abierto solo lo pedido" "${info09}" "$(adentro09)"
+caso09 "R09 con líneas de Windows"    0 "Lección R09: todo en verde"      "$(printf '%s\n' "${info09}" | sed 's/$/\r/')" "$(adentro09 's/$/\r/')"
+caso09 "R09 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia09 '/^SnapshotName="limpia"/d')" "$(adentro09)"
+caso09 "R09 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info09}" ""
+caso09 "R09 contesta el guion de la R08" 1 "No pude entrar por SSH"       "${info09}" "$(adentro08)"
+caso09 "R09 antes-r09 en verde"       0 "Existe la instantánea «antes-r09»" "${info09}" "$(adentro09)"
+caso09 "R09 sin antes-r09"            1 "No existe la instantánea «antes-r09»" "$(cambia09 '/antes-r09/d')" "$(adentro09)"
+caso09 "R09 reenvío web en verde"     0 "El puerto 8080 de tu computadora, solo desde 127.0.0.1, va al 80" "${info09}" "$(adentro09)"
+caso09 "R09 sin reenvío web"          1 "No encontré el reenvío de 127.0.0.1:8080 al 80" "$(cambia09 '/^Forwarding(1)/d')" "$(adentro09)"
+caso09 "R09 reenvío web abierto a todos" 1 "No encontré el reenvío de 127.0.0.1:8080 al 80" "$(cambia09 's/web,tcp,127.0.0.1,8080/web,tcp,,8080/')" "$(adentro09)"
+caso09 "R09 reenvío web al 8080 de alma" 1 "No encontré el reenvío de 127.0.0.1:8080 al 80" "$(cambia09 's/8080,,80"/8080,,8080"/')" "$(adentro09)"
+caso09 "R09 reenvío web en udp"       1 "No encontré el reenvío de 127.0.0.1:8080 al 80" "$(cambia09 's/web,tcp,/web,udp,/')" "$(adentro09)"
+caso09 "R09 llave en verde"           0 "es ED25519 con la huella ${huella09}" "${info09}" "$(adentro09)"
+chmod 400 "${casa09}/.ssh/alma_r09"
+caso09 "R09 llave en 400 también"     0 "Tu llave está en ${casa09}/.ssh/alma_r09, en 400" "${info09}" "$(adentro09)"
+chmod 644 "${casa09}/.ssh/alma_r09"
+caso09 "R09 llave que otros leen"     1 "tiene permisos «644»"            "${info09}" "$(adentro09)"
+# Con permisos abiertos, ssh-keygen -y ni abre la llave (medido en OpenSSH 10.5): el verifica de
+# antes le sumaba un rojo falso, «no se puede leer como llave», y mandaba a hacer otra.
+echo 'Load key "alma_r09": bad permissions' > "${tmp}/y_err"
+NO_DEBE_CASO="no se puede leer como llave" \
+caso09 "R09 llave en 644: no culpa a la llave" 1 "No revisé si tu llave privada tiene frase de paso" "${info09}" "$(adentro09)"
+chmod 640 "${casa09}/.ssh/alma_r09"
+NO_DEBE_CASO="no se puede leer como llave" \
+caso09 "R09 llave en 640: solo el grupo"  1 "ssh la ignora si el grupo u otros tienen algún permiso" "${info09}" "$(adentro09)"
+chmod 600 "${casa09}/.ssh/alma_r09"
+caso09 "R09 600 y aun así bad permissions" 1 "dice que sus permisos están demasiado abiertos" "${info09}" "$(adentro09)"
+rm -f "${tmp}/y_err"
+# En Git Bash, stat casi nunca dice lo que revisa ssh, y ln -s copia: ni rojo por el número, ni
+# copia de la llave privada fuera de ~/.ssh.
+touch "${tmp}/windows"; chmod 644 "${casa09}/.ssh/alma_r09"; rm -f "${tmp}/ln_copio"
+caso09 "R09 Windows: 644 no es rojo"  0 "Tu llave privada dice permisos «644», pero en Windows" "${info09}" "$(adentro09)"
+casos=$((casos + 1))
+if [ -f "${tmp}/ln_copio" ]; then echo "❌ R09 Windows: se copió la llave privada con ln -s"; fallas=$((fallas + 1)); rm -f "${tmp}/ln_copio"
+else echo "✅ R09 Windows: no se copia la llave privada"; fi
+chmod 600 "${casa09}/.ssh/alma_r09"
+caso09 "R09 Windows: 600 en verde"    0 "Tu llave está en ${casa09}/.ssh/alma_r09, en 600" "${info09}" "$(adentro09)"
+rm -f "${tmp}/windows" "${tmp}/ln_copio"
+mv "${casa09}/.ssh/alma_r09.pub" "${casa09}/.ssh/otra.pub"
+caso09 "R09 sin la llave pública"     1 "No encontré tu llave en ${casa09}/.ssh/alma_r09" "${info09}" "$(adentro09)"
+mv "${casa09}/.ssh/otra.pub" "${casa09}/.ssh/alma_r09.pub"
+sed -i.bak 's/(ED25519)/(RSA)/' "${tmp}/huella"
+caso09 "R09 llave RSA"                1 "Tu llave es de tipo «RSA»"       "${info09}" "$(adentro09)"
+mv "${tmp}/huella" "${tmp}/huella.rsa"
+caso09 "R09 huella ilegible"          1 "No pude leer la huella"          "${info09}" "$(adentro09)"
+mv "${tmp}/huella.bak" "${tmp}/huella"; rm -f "${tmp}/huella.rsa"
+caso09 "R09 frase de paso en verde"   0 "Tu llave privada tiene frase de paso" "${info09}" "$(adentro09)"
+echo 0 > "${tmp}/rc_y"
+caso09 "R09 llave sin frase de paso"  1 "Tu llave privada no tiene frase de paso" "${info09}" "$(adentro09)"
+rm -f "${tmp}/rc_y"
+# Una llave dañada también falla con -y, pero eso no es tener frase (medido en OpenSSH 10.5).
+echo 'Load key "alma_r09": invalid format' > "${tmp}/y_err"
+caso09 "R09 llave privada dañada"     1 "no se puede leer como llave: ¿la editaste o se copió incompleta? (medí: ssh-keygen -y, «Load key \"alma_r09\": invalid format»)" "${info09}" "$(adentro09)"
+echo 'Load key "alma_r09": error in libcrypto' > "${tmp}/y_err"
+caso09 "R09 llave dañada: no es frase" 1 "no se puede leer como llave"    "${info09}" "$(adentro09)"
+# Un mensaje que no está en la tabla de errores de OpenSSH no prueba ni frase ni daño: el anterior
+# lo ponía en rojo («no se puede leer como llave») aunque la llave estuviera bien.
+echo 'Load key "alma_r09": un mensaje de otra versión' > "${tmp}/y_err"
+NO_DEBE_CASO="no se puede leer como llave" \
+caso09 "R09 mensaje desconocido de -y: aviso, no rojo" 0 "No pude saber si tu llave privada tiene frase de paso" "${info09}" "$(adentro09)"
+rm -f "${tmp}/y_err"
+caso09 "R09 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info09}" "$(adentro09)"
+caso09 "R09 modo de emergencia"       1 "El sistema dice «maintenance»"   "${info09}" "$(adentro09 's/^ESTADO .*/ESTADO maintenance/')"
+caso09 "R09 arranque sin terminar"    1 "no terminó de arrancar en 90 segundos" "${info09}" "$(adentro09 's/^ESTADO .*/ESTADO /')"
+caso09 "R09 degradado: aviso, no rojo" 0 "hay unidades que fallaron"      "${info09}" "$(adentro09 's/^ESTADO .*/ESTADO degraded/')"
+caso09 "R09 permisos en verde"        0 "tu carpeta (700), ~/.ssh (700) y authorized_keys (600) son tuyos" "${info09}" "$(adentro09)"
+caso09 "R09 casa en 755 también"      0 "tu carpeta (755), ~/.ssh (700)"  "${info09}" "$(adentro09 's/^CASA .*/CASA alumna|755/')"
+# sshd solo rechaza la escritura del grupo o de otros: medido en alma, estos entran con la llave.
+caso09 "R09 casa en 711 también"      0 "tu carpeta (711), ~/.ssh (700)"  "${info09}" "$(adentro09 's/^CASA .*/CASA alumna|711/')"
+caso09 "R09 .ssh en 755 también"      0 "~/.ssh (755) y authorized_keys (600) son tuyos" "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR alumna|755/')"
+caso09 "R09 .ssh en 711 también"      0 "~/.ssh (711) y authorized_keys (600) son tuyos" "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR alumna|711/')"
+caso09 "R09 authorized_keys en 644 también" 0 "~/.ssh (700) y authorized_keys (644) son tuyos" "${info09}" "$(adentro09 's/^AK .*/AK alumna|644/')"
+caso09 "R09 .ssh con o+w"             1 "«alumna|702»"                    "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR alumna|702/')"
+# sshd también acepta a root como dueño (medido en alma: .ssh de root en 755 y authorized_keys
+# de root en 644 entran con la llave); de otra cuenta, no.
+caso09 "R09 .ssh de root en 755 también" 0 "~/.ssh (755) y authorized_keys (600) son tuyos o de root" "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR root|755/')"
+caso09 "R09 authorized_keys de root en 644 también" 0 "y authorized_keys (644) son tuyos o de root" "${info09}" "$(adentro09 's/^AK .*/AK root|644/')"
+caso09 "R09 .ssh de otra cuenta"      1 "«ana|755»"                       "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR ana|755/')"
+caso09 "R09 authorized_keys con g+w"  1 "«alumna|620» (dueño|modo)"       "${info09}" "$(adentro09 's/^AK .*/AK alumna|620/')"
+caso09 "R09 .ssh con g+w"             1 "«alumna|770»"                    "${info09}" "$(adentro09 's/^SSHDIR .*/SSHDIR alumna|770/')"
+caso09 "R09 casa con g+w"             1 "«alumna|775»"                    "${info09}" "$(adentro09 's/^CASA .*/CASA alumna|775/')"
+# El arreglo que daba el anterior (chmod 700 ~/.ssh y 600 a authorized_keys) no tocaba la carpeta:
+# con la casa en g+w, la llave seguía sin entrar (medido en alma). go-w quita esa escritura de los tres.
+caso09 "R09 casa con g+w: el arreglo incluye la casa" 1 "chmod go-w ~ ~/.ssh ~/.ssh/authorized_keys" "${info09}" "$(adentro09 's/^CASA .*/CASA alumna|775/')"
+caso09 "R09 authorized_keys de otra cuenta" 1 "«ana|600»"                 "${info09}" "$(adentro09 's/^AK .*/AK ana|600/')"
+# sshd lee authorized_keys con tu cuenta: de root y en 600, nadie escribe, pero tú no lo lees.
+caso09 "R09 authorized_keys de root en 600" 1 "tu cuenta no puede leer ~/.ssh/authorized_keys («root|600»" "${info09}" "$(adentro09 's/^AK .*/AK root|600/;s/^AK_LEO .*/AK_LEO no/')"
+caso09 "R09 sin authorized_keys"      1 "No existe ~/.ssh/authorized_keys en alma" "${info09}" "$(adentro09 's/^AK .*/AK /')"
+caso09 "R09 huella instalada en verde" 0 "El authorized_keys de alma tiene tu llave pública" "${info09}" "$(adentro09)"
+caso09 "R09 otra llave instalada"     1 "El authorized_keys de alma no tiene la huella de tu llave" "${info09}" "$(adentro09 's/^AK_HUELLAS .*/AK_HUELLAS SHA256:otra /')"
+caso09 "R09 entrar con llave en verde" 0 "Entré a alma solo con tu llave privada alma_r09, sin contraseña, sin tu agente" "${info09}" "$(adentro09)"
+# La llave buena solo en tu agente o en tu ~/.ssh/config, y el archivo alma_r09 ya es otro: medido
+# en alma, el verifica anterior decía «Entré solo con tu llave».
+touch "${tmp}/solo_agente"
+caso09 "R09 la llave solo entra por tu agente" 1 "No pude entrar solo con tu llave (medí: ssh -F /dev/null -o IdentityAgent=none" "${info09}" "$(adentro09)"
+rm -f "${tmp}/solo_agente"
+# La privada es de otro par que la .pub (medido en alma).
+echo '256 SHA256:cuCUfvJaCAmlGJYMYpylwEk6ghgRSNPffVU+cEsaXiA no comment (ED25519)' > "${tmp}/huella_privada"
+caso09 "R09 privada y .pub de distinto par" 1 "no son el mismo par: la privada es SHA256:cuCUfvJaCAmlGJYMYpylwEk6ghgRSNPffVU+cEsaXiA" "${info09}" "$(adentro09)"
+echo "256 ${huella09} no comment (ED25519)" > "${tmp}/huella_privada"
+caso09 "R09 privada y .pub del mismo par" 0 "Entré a alma solo con tu llave privada alma_r09" "${info09}" "$(adentro09)"
+rm -f "${tmp}/huella_privada"
+# La contraseña se queda encendida (regla 2): la primera entrada solo la usa a ella.
+caso09 "R09 contraseña en verde"      0 "Entraste por SSH como alumna con su contraseña, sin llave" "${info09}" "$(adentro09)"
+touch "${tmp}/sin_contrasena"
+caso09 "R09 contraseña apagada en alma" 1 "alma ya no acepta contraseña por SSH: solo ofrece «publickey,gssapi-keyex,gssapi-with-mic»" "${info09}" "$(adentro09)"
+# Con ControlMaster en tu ~/.ssh/config y una conexión ya abierta, el verifica de antes la reusaba
+# y daba verde a la contraseña apagada (medido en alma).
+touch "${tmp}/maestra"
+caso09 "R09 contraseña apagada y conexión maestra" 1 "alma ya no acepta contraseña por SSH" "${info09}" "$(adentro09)"
+rm -f "${tmp}/sin_contrasena"
+caso09 "R09 conexión maestra y contraseña encendida" 0 "Entraste por SSH como alumna con su contraseña, sin llave" "${info09}" "$(adentro09)"
+rm -f "${tmp}/maestra"
+rm -f "${tmp}/llave"
+caso09 "R09 la llave no entra"        1 "No pude entrar solo con tu llave" "${info09}" "$(adentro09)"
+echo "R09LLAVE entré" > "${tmp}/llave"
+caso09 "R09 estado.html en verde"     0 "estado.html es el mismo en tu computadora" "${info09}" "$(adentro09)"
+caso09 "R09 estado.html distinto en alma" 1 "~/r09/estado.html de alma no es igual" "${info09}" "$(adentro09 's/^SUMA_ESTADO .*/SUMA_ESTADO 44ee/')"
+caso09 "R09 estado.html sin subir"    1 "~/r09/estado.html de alma no es igual" "${info09}" "$(adentro09 's/^SUMA_ESTADO .*/SUMA_ESTADO /')"
+caso09 "R09 estado.html sin copiar a la web" 1 "/var/www/html/estado.html de alma no es igual" "${info09}" "$(adentro09 's/^SUMA_WEB .*/SUMA_WEB /')"
+mv "${casa09}/rhcsa-r09/estado.html" "${casa09}/rhcsa-r09/otro.html"
+caso09 "R09 sin estado.html en tu computadora" 1 "No encontré ${casa09}/rhcsa-r09/estado.html" "${info09}" "$(adentro09)"
+mv "${casa09}/rhcsa-r09/otro.html" "${casa09}/rhcsa-r09/estado.html"
+caso09 "R09 paquetes.txt en verde"    0 "paquetes.txt es el mismo en alma y en tu computadora" "${info09}" "$(adentro09)"
+caso09 "R09 paquetes.txt distinto"    1 "paquetes.txt de tu computadora no es igual al de alma" "${info09}" "$(adentro09 's/^SUMA_PAQUETES .*/SUMA_PAQUETES ebcd/')"
+caso09 "R09 sin paquetes.txt en alma" 1 "No encontré ~/r09/paquetes.txt en alma" "${info09}" "$(adentro09 's/^SUMA_PAQUETES .*/SUMA_PAQUETES /')"
+mv "${casa09}/rhcsa-r09/paquetes.txt" "${casa09}/rhcsa-r09/otro.txt"
+caso09 "R09 sin bajar paquetes.txt"   1 "No encontré ${casa09}/rhcsa-r09/paquetes.txt" "${info09}" "$(adentro09)"
+mv "${casa09}/rhcsa-r09/otro.txt" "${casa09}/rhcsa-r09/paquetes.txt"
+caso09 "R09 httpd en verde"           0 "httpd arranca solo, está encendido y escucha en el 80" "${info09}" "$(adentro09)"
+caso09 "R09 httpd que no arranca solo" 1 "httpd dice «disabled|active»"  "${info09}" "$(adentro09 's/^HTTPD .*/HTTPD disabled|active/')"
+caso09 "R09 httpd apagado"            1 "httpd dice «enabled|inactive»"  "${info09}" "$(adentro09 's/^HTTPD .*/HTTPD enabled|inactive/')"
+caso09 "R09 httpd sin instalar"       1 "httpd dice «|inactive»"         "${info09}" "$(adentro09 's/^HTTPD .*/HTTPD |inactive/')"
+caso09 "R09 nadie en el 80"           1 "nadie escucha en el 80"          "${info09}" "$(adentro09 's/^ESCUCHA80 .*/ESCUCHA80 0/')"
+caso09 "R09 firewalld en verde"       0 "firewalld arranca solo y está encendido" "${info09}" "$(adentro09)"
+caso09 "R09 firewalld apagado"        1 "firewalld dice «enabled|inactive»" "${info09}" "$(adentro09 's/^FIREWALLD .*/FIREWALLD enabled|inactive/')"
+# Con firewalld apagado todo pasa: el verde de la llave y el de la web no le dan el mérito al firewall.
+NO_DEBE_CASO="el firewall sigue dejando pasar SSH" \
+caso09 "R09 firewalld apagado: la llave no lo atribuye" 1 "Entré a alma solo con tu llave privada alma_r09" "${info09}" "$(adentro09 's/^FIREWALLD .*/FIREWALLD enabled|inactive/')"
+NO_DEBE_CASO="el firewall lo deja pasar (" \
+caso09 "R09 firewalld apagado: la web no lo atribuye" 1 "con firewalld apagado eso no prueba que el firewall lo deje pasar" "${info09}" "$(adentro09 's/^FIREWALLD .*/FIREWALLD disabled|inactive/')"
+caso09 "R09 firewalld que no arranca solo" 1 "firewalld dice «disabled|active»" "${info09}" "$(adentro09 's/^FIREWALLD .*/FIREWALLD disabled|active/')"
+caso09 "R09 zona en verde"            0 "Tu tarjeta NAT (enp0s8) está en la zona public" "${info09}" "$(adentro09)"
+caso09 "R09 tarjeta en otra zona"     1 "«enp0s8|internal|public»"         "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s8|internal|public/;s/^ZONAS .*/ZONAS enp0s8|internal enp0s9|public lo| /')"
+caso09 "R09 otra zona de omisión"     1 "«enp0s8|home|home»"               "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s8|home|home/;s/^ZONAS .*/ZONAS enp0s8|home enp0s9|home lo| /;s/^OMISION .*/OMISION home/')"
+caso09 "R09 zona sin leer"            1 "«enp0s8||»"                       "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s8||/;s/^ZONAS .*/ZONAS enp0s8| enp0s9| lo| /;s/^OMISION .*/OMISION /')"
+# La tarjeta de la R07 también puede tener ruta de omisión, y antes que la NAT (medido en alma: las
+# dos tienen). La NAT es la de 10.0.2.2; el guion de antes tomaba la primera (ZONA).
+caso09 "R09 la ruta de la R07 va primero" 0 "Tu tarjeta NAT (enp0s8) está en la zona public" "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s9|internal|public/;s/^RUTAS .*/RUTAS default via 10.70.0.1 dev enp0s9 proto static metric 90 ;default via 10.0.2.2 dev enp0s8 proto dhcp src 10.0.2.15 metric 100 ;/;s/^ZONAS .*/ZONAS enp0s8|public enp0s9|internal lo| /')"
+# Sin ruta por 10.0.2.2 (otra red NAT), se queda con la primera ruta de omisión, como antes.
+caso09 "R09 sin ruta por 10.0.2.2: la primera" 0 "Tu tarjeta NAT (enp0s3) está en la zona public" "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s3|public|public/;s/^RUTAS .*/RUTAS default via 10.0.3.2 dev enp0s3 proto dhcp metric 100 ;/;s/^ZONAS .*/ZONAS enp0s3|public lo| /')"
+caso09 "R09 sin ruta de omisión"      1 "La tarjeta NAT, su zona y la zona de omisión dicen «||public»" "${info09}" "$(adentro09 's/^ZONA .*/ZONA ||public/;s/^RUTAS .*/RUTAS /')"
+caso09 "R09 la NAT en otra zona, la R07 primero" 1 "«enp0s8|internal|public»" "${info09}" "$(adentro09 's/^ZONA .*/ZONA enp0s9|public|public/;s/^RUTAS .*/RUTAS default via 10.70.0.1 dev enp0s9 proto static metric 90 ;default via 10.0.2.2 dev enp0s8 proto dhcp src 10.0.2.15 metric 100 ;/;s/^ZONAS .*/ZONAS enp0s8|internal enp0s9|public lo| /')"
+caso09 "R09 web en verde"             0 "alma contesta tu estado.html por el 80" "${info09}" "$(adentro09)"
+web callado
+caso09 "R09 web: 80 cerrado en el firewall" 1 "en 5 segundos no llegó nada" "${info09}" "$(adentro09)"
+web corta
+caso09 "R09 web: nadie escucha en el 80" 1 "la conexión se cortó o se rechazó sin respuesta" "${info09}" "$(adentro09)"
+web 404
+caso09 "R09 web: 404"                 1 "Alma contestó «HTTP/1.1 404 Not Found»" "${info09}" "$(adentro09)"
+web otro
+caso09 "R09 web: otro texto"          1 "no con tu estado.html"            "${info09}" "$(adentro09)"
+# En el bash 3.2 de la Mac, read -t sale con 1 al acabarse el tiempo, no con más de 128 (medido):
+# el verifica de antes culpaba a httpd cuando era el firewall.
+web callado
+BASH_CASO=/bin/bash \
+caso09 "R09 web: firewall cerrado, en /bin/bash" 1 "en 5 segundos no llegó nada" "${info09}" "$(adentro09)"
+web corta
+BASH_CASO=/bin/bash \
+caso09 "R09 web: nadie escucha, en /bin/bash" 1 "la conexión se cortó o se rechazó sin respuesta" "${info09}" "$(adentro09)"
+# Archivos vacíos: un archivo sin nada también tiene suma (e3b0…), y es la misma en los dos lados.
+cp "${casa09}/rhcsa-r09/estado.html" "${tmp}/estado.bueno"; : > "${casa09}/rhcsa-r09/estado.html"
+web vacio
+caso09 "R09 estado.html vacío"        1 "estado.html está vacío"          "${info09}" "$(adentro09 's/^SUMA_ESTADO .*/SUMA_ESTADO e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/;s/^SUMA_WEB .*/SUMA_WEB e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/')"
+cp "${tmp}/estado.bueno" "${casa09}/rhcsa-r09/estado.html"
+cp "${casa09}/rhcsa-r09/paquetes.txt" "${tmp}/paquetes.bueno"; : > "${casa09}/rhcsa-r09/paquetes.txt"
+web 200
+caso09 "R09 paquetes.txt vacío"       1 "paquetes.txt está vacío"         "${info09}" "$(adentro09 's/^SUMA_PAQUETES .*/SUMA_PAQUETES e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855/')"
+cp "${tmp}/paquetes.bueno" "${casa09}/rhcsa-r09/paquetes.txt"
+web 200
+VERIFICA_WEB_PUERTO_PRUEBA="${cerrado}" \
+caso09 "R09 web: nadie en tu 8080"    1 "la conexión se cortó o se rechazó sin respuesta" "${info09}" "$(adentro09)"
+caso09 "R09 web: sin reenvío no la pide" 1 "No encontré el reenvío"       "$(cambia09 '/^Forwarding(1)/d')" "$(adentro09)"
+caso09 "R09 reinicio en verde"        0 "Reiniciaste después del último cambio" "${info09}" "$(adentro09)"
+caso09 "R09 authorized_keys cambió sin reiniciar" 1 "Cambió después del arranque de hoy: ~/.ssh/authorized_keys" "${info09}" "$(adentro09 's/\.ssh\/authorized_keys:[0-9]*/.ssh\/authorized_keys:1796709600/')"
+caso09 "R09 web cambió sin reiniciar" 1 "Cambió después del arranque de hoy: /var/www/html/estado.html" "${info09}" "$(adentro09 's/html\/estado.html:[0-9]*/html\/estado.html:1796709600/')"
+caso09 "R09 httpd habilitado sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/systemd/system/multi-user.target.wants/httpd.service" "${info09}" "$(adentro09 's/httpd.service:[0-9]*/httpd.service:1796709600/')"
+caso09 "R09 paquetes.txt sin fecha"   1 "No pude leer la fecha de cambio de: ~/r09/paquetes.txt" "${info09}" "$(adentro09 's/ r09\/paquetes.txt:[0-9]*//')"
+caso09 "R09 httpd sin habilitar: sin fecha" 1 "No pude leer la fecha de cambio de: /etc/systemd/system/multi-user.target.wants/httpd.service" "${info09}" "$(adentro09 's/ \/etc\/systemd[^ ]*//')"
+caso09 "R09 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info09}" "$(adentro09 's/^BTIME .*/BTIME /')"
+caso09 "R09 fechas sin leer"          1 "No pude comparar las fechas de cambio con el arranque" "${info09}" "$(adentro09 's/^CAMBIOS .*/CAMBIOS /')"
+ARGUMENTOS_CASO="09" \
+caso "R09 sin usuario"           2 "Uso: bash verifica 09 tu-usuario"       "${info09}" "$(adentro09)"
+VERIFICA_WEB_REENVIO_PRUEBA="8080;id" \
+caso09 "R09 reenvío web de prueba no numérico" 2 "no es un número"        "${info09}" "$(adentro09)"
+unset VERIFICA_WEB_PUERTO_PRUEBA
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -874,5 +1189,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 588 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 698 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

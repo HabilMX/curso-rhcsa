@@ -45,6 +45,7 @@ Published so far:
 - [06 · LVM: disks that grow](06-lvm-discos-que-crecen.md): physical volumes, a group and a logical volume that grows with its XFS without unmounting it
 - [07 · Networking and services with nmcli and systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): a second adapter with static IPv4 and IPv6, the name, /etc/hosts, the time with chrony and services that start on their own
 - [08 · Users, passwords and permissions](08-usuarios-contrasenas-y-permisos.md): accounts and groups, password aging with chage, sudo for a group with visudo, the umask, a shared folder with setgid and ACLs, and a «permission denied» solved without opening the folder to everyone
+- [09 · SSH with a key, copying between servers and firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): an ED25519 key with a passphrase, scp and sftp with the checksum verified, and a port opened in firewalld only for what was asked, in runtime and permanent
 
 ## License
 

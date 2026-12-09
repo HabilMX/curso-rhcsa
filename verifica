@@ -11,9 +11,12 @@
 #   bash verifica 06 tu-usuario     (lección R06)
 #   bash verifica 07 tu-usuario     (lección R07)
 #   bash verifica 08 tu-usuario     (lección R08)
+#   bash verifica 09 tu-usuario     (lección R09)
 #
-# Solo lee: no crea, no borra y no cambia tu configuración ni tus archivos, ni en tu
-# computadora ni en la máquina virtual. Lo que sí queda son los registros de las entradas:
+# Solo lee: no cambia tu configuración ni tus archivos, ni en tu computadora ni en la máquina
+# virtual. Una excepción, en la R09: para comparar tu llave privada con tu .pub, crea un enlace
+# a la privada en una carpeta temporal y borra los dos al terminar (no copia la llave; en
+# Windows no lo hace). Lo que sí queda son los registros de las entradas:
 # cada entrada por SSH, y en la R02 también el su de root, deja un evento de autenticación
 # en las bitácoras del servidor, como cualquier entrada (y uno de falla si la contraseña va
 # mal). Para mirar adentro entra por SSH (te pide tu contraseña) y lee, sin sudo;
@@ -75,6 +78,16 @@
 #        archivo de ana con 660 y el grupo facturas; y que beto escribe en
 #        /srv/reportes/diciembre y nadie más, calculado desde getfacl e id. Los valores de
 #        caducidad (/etc/shadow) y la regla de /etc/sudoers.d no los lee: son solo de root.
+#   R09: la instantánea antes-r09; en tu computadora, tu llave ~/.ssh/alma_r09 (en 600, tipo
+#        ED25519 y con frase de paso: lo prueba pidiéndole su llave pública con una frase vacía,
+#        sin imprimir nada) y tu carpeta ~/rhcsa-r09; adentro, los permisos de tu carpeta, de
+#        ~/.ssh y de authorized_keys, y que ahí esté la huella de tu llave; entra una segunda
+#        vez solo con tu llave (te pide su frase de paso; no la agrega a tu agente ni a tu
+#        llavero); que estado.html y paquetes.txt sean iguales en tu computadora y en alma (su
+#        suma SHA-256), httpd encendido y escuchando en el 80, firewalld encendido, y desde tu
+#        computadora pide /estado.html por el reenvío 8080 → 80. Las reglas del firewall no las
+#        lee: firewall-cmd --list-all pide sudo. Lo que ve es si el 80 contesta; por eso, con
+#        todo en verde, recuerda que «abierto solo lo pedido» lo compruebas tú.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -92,7 +105,15 @@ case "${VM}" in ''|*[!a-zA-Z0-9_-]*) echo "El nombre de prueba no es válido: ${
 case "${REENVIO}" in ''|*[!0-9]*) echo "El reenvío de prueba no es un número: ${REENVIO}"; exit 2 ;; esac
 case "${PUERTO}" in ''|*[!0-9]*) echo "El puerto de prueba no es un número: ${PUERTO}"; exit 2 ;; esac
 if [ "${PUERTO}" -lt 1 ] || [ "${PUERTO}" -gt 65535 ]; then echo "El puerto de prueba no es válido: ${PUERTO}"; exit 2; fi
+# R09: el reenvío del puerto web que pide la lección (8080 de tu computadora al 80 de alma). La
+# prueba automática puede cambiar el reenvío que se busca y el puerto al que se conecta.
+WEB_REENVIO="${VERIFICA_WEB_REENVIO_PRUEBA:-8080}"
+WEB_PUERTO="${VERIFICA_WEB_PUERTO_PRUEBA:-${WEB_REENVIO}}"
+case "${WEB_REENVIO}" in ''|*[!0-9]*) echo "El reenvío web de prueba no es un número: ${WEB_REENVIO}"; exit 2 ;; esac
+case "${WEB_PUERTO}" in ''|*[!0-9]*) echo "El puerto web de prueba no es un número: ${WEB_PUERTO}"; exit 2 ;; esac
 falta=0
+# Lo que una lección quiere recordar al final, solo si todo salió en verde (la R09 lo usa).
+nota_verde=""
 si() { echo "✅ ${1}"; }
 no() { echo "❌ ${1}"; falta=1; }
 
@@ -208,21 +229,43 @@ revisar_maquina() {
 # entrar usuario CENTINELA guion: entra UNA vez por SSH, corre el guion (solo lee) y deja lo
 # que contestó en ADENTRO. El guion imprime primero un renglón que empieza con CENTINELA:
 # si no aparece, no se pudo entrar, y se dice por qué. Regresa 1 si no entró.
+# Si ENTRAR_SOLO_CONTRASENA=si (la R09), la entrada no prueba llaves: solo la contraseña. Así el
+# verde dice que sshd sigue aceptando la contraseña, y no que entraste con una llave de tu agente.
+# -F /dev/null aparta tu ~/.ssh/config: con ControlMaster, ssh reusaría una conexión ya abierta
+# sin preguntar nada a sshd, y el verde mentiría (medido en alma con la contraseña apagada).
 entrar() {
-  local usuario="$1" centinela="$2" guion="$3"
+  local usuario="$1" centinela="$2" guion="$3" metodos
+  local -a solo=()
+  [ "${ENTRAR_SOLO_CONTRASENA:-}" = "si" ] && solo=(-F /dev/null -o PubkeyAuthentication=no -o PreferredAuthentications=password)
   echo
-  echo "Ahora entro una vez por SSH para mirar adentro. Escribe la contraseña de ${usuario}:"
-  ADENTRO=$(ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -p "${PUERTO}" "${usuario}@127.0.0.1" \
+  if [ "${#solo[@]}" -gt 0 ]; then
+    echo "Ahora entro una vez por SSH, solo con tu contraseña, para mirar adentro. Escribe la contraseña de ${usuario}:"
+  else
+    echo "Ahora entro una vez por SSH para mirar adentro. Escribe la contraseña de ${usuario}:"
+  fi
+  ADENTRO=$(ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UpdateHostKeys=no ${solo[@]+"${solo[@]}"} -p "${PUERTO}" "${usuario}@127.0.0.1" \
     "${guion}" 2>&1 | tr -d '\r')
+  metodos=$(printf '%s\n' "${ADENTRO}" | sed -n 's/.*Permission denied (\([^)]*\)).*/\1/p' | tail -n 1)
   if ! printf '%s\n' "${ADENTRO}" | grep -q "^${centinela} " \
      && printf '%s\n' "${ADENTRO}" | grep -q 'IDENTIFICATION HAS CHANGED'; then
     no "SSH no te dejó entrar porque la huella del servidor cambió (medí: el aviso de ssh). Mira la fila «REMOTE HOST IDENTIFICATION HAS CHANGED» de «¿No te corre?» de la R00"
     return 1
+  elif [ "${#solo[@]}" -gt 0 ] && [ -n "${metodos}" ] && ! case ",${metodos}," in *,password,*) true ;; *) false ;; esac; then
+    no "alma ya no acepta contraseña por SSH: solo ofrece «${metodos}» (medí: ssh -F /dev/null -o PubkeyAuthentication=no -o PreferredAuthentications=password). La lección la deja encendida (regla 2): entra por la consola o con tu llave, busca el «PasswordAuthentication no» con sudo grep -rni passwordauthentication /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ (gana el primero que lee sshd), regrésalo a yes, comprueba con sudo sshd -T | grep passwordauthentication y aplícalo con sudo systemctl reload sshd: sin el reload, sshd sigue con lo de antes"
+    return 1
   elif ! printf '%s\n' "${ADENTRO}" | grep -q "^${centinela} "; then
-    no "No pude entrar por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1). Revisa el usuario y la contraseña; la tabla «Si no entra» del paso 4 de la R00"
+    if [ "${#solo[@]}" -gt 0 ]; then
+      no "No pude entrar por SSH como ${usuario} con su contraseña (medí: ssh -F /dev/null -o PubkeyAuthentication=no -o PreferredAuthentications=password -p ${PUERTO} ${usuario}@127.0.0.1). Revisa el usuario y la contraseña; la tabla «Si no entra» del paso 4 de la R00"
+    else
+      no "No pude entrar por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1). Revisa el usuario y la contraseña; la tabla «Si no entra» del paso 4 de la R00"
+    fi
     return 1
   fi
-  si "Entraste por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1)"
+  if [ "${#solo[@]}" -gt 0 ]; then
+    si "Entraste por SSH como ${usuario} con su contraseña, sin llave: sshd la sigue aceptando (medí: ssh -F /dev/null -o PubkeyAuthentication=no -o PreferredAuthentications=password -p ${PUERTO} ${usuario}@127.0.0.1)"
+  else
+    si "Entraste por SSH como ${usuario} (medí: ssh -p ${PUERTO} ${usuario}@127.0.0.1)"
+  fi
 }
 
 # El usuario entra a ssh: debe tener forma de nombre de usuario. Se rechaza vacío, que
@@ -1947,6 +1990,333 @@ verifica_08() {
   fi
 }
 
+# --- R09 ------------------------------------------------------------------------------------
+# modo_de ARCHIVO: sus permisos en número (GNU stat en Linux; BSD stat en la Mac). En Git Bash
+# también contesta, pero en un disco de Windows el número casi nunca es lo que revisa ssh: allí,
+# ssh solo mira los permisos si el disco los guarda como Linux (OpenSSH, authfile.c, check_ntsec).
+modo_de() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null; }
+# es_windows: ¿corre en Git Bash, MSYS2 o Cygwin, en Windows?
+es_windows() { case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+# VACIO: el SHA-256 de un archivo sin nada. Un archivo vacío también tiene suma, y es ésta.
+VACIO=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+# suma_de ARCHIVO: su SHA-256 (sha256sum, o shasum -a 256 si no está).
+suma_de() {
+  [ -r "$1" ] || return 0
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" 2>/dev/null | tr -d '\r' | cut -d' ' -f1
+  else shasum -a 256 "$1" 2>/dev/null | tr -d '\r' | cut -d' ' -f1; fi
+}
+# pide_estado: pide /estado.html por 127.0.0.1:WEB_PUERTO, con 5 segundos de espera, y dice
+# STATUS y CUERPO (el primer renglón), o SIN_RESPUESTA (no llegó nada en 5 segundos), CERRADA
+# (se cortó sin contestar) o RECHAZADA (no se pudo abrir). Medido a través del reenvío de
+# VirtualBox: el 80 cerrado en el firewall da SIN_RESPUESTA; con httpd apagado, CERRADA o RECHAZADA.
+# Cuando se acaba el tiempo, read -t sale con más de 128 en bash 4 o más, pero con 1 en el bash 3.2
+# de la Mac, igual que cuando la conexión se cierra (medido). Por eso también se mide cuánto esperó:
+# 4 segundos o más sin nada es que se acabó el tiempo; un cierre llega antes.
+pide_estado() {
+  (
+    exec 3<>"/dev/tcp/127.0.0.1/${WEB_PUERTO}" || { echo "RECHAZADA"; exit 0; }
+    printf 'GET /estado.html HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
+    SECONDS=0; l=""
+    IFS= read -r -t 5 l <&3; rc=$?
+    if [ "${rc}" -gt 128 ] || { [ "${rc}" -ne 0 ] && [ -z "${l}" ] && [ "${SECONDS}" -ge 4 ]; }; then
+      echo "SIN_RESPUESTA"; exit 0
+    fi
+    [ -n "${l}" ] || { echo "CERRADA"; exit 0; }
+    echo "STATUS ${l%$'\r'}"
+    while IFS= read -r -t 5 l <&3; do [ -z "${l%$'\r'}" ] && break; done
+    IFS= read -r -t 5 l <&3
+    echo "CUERPO ${l%$'\r'}"
+  ) 2>/dev/null
+}
+# huella_de_privada LLAVE: la huella de la parte pública que trae la privada, sin frase y sin leer
+# la .pub de al lado. Vacío si no se pudo (no hay enlaces de verdad, o no es una llave).
+# En Windows no se intenta: ahí, ln -s puede hacer una COPIA de la llave en vez de un enlace (el
+# modo de omisión de Git Bash), y tu llave privada no se copia fuera de ~/.ssh.
+huella_de_privada() {
+  local t h=""
+  es_windows && return 0
+  t=$(mktemp -d 2>/dev/null) || return 0
+  if ln -s "$1" "${t}/llave" 2>/dev/null && [ -L "${t}/llave" ]; then
+    h=$(ssh-keygen -lf "${t}/llave" 2>/dev/null | tr -d '\r' | head -n 1 | awk '{print $2}')
+  fi
+  rm -f "${t}/llave"; rmdir "${t}" 2>/dev/null
+  printf '%s' "${h}"
+}
+# dueno_ok DUEÑO USUARIO: sshd acepta como dueño a la cuenta o a root.
+dueno_ok() { [ "$1" = "$2" ] || [ "$1" = "root" ]; }
+verifica_09() {
+  local usuario="${1:-}" foto btime llave pub carpeta modo huella tipo reglas web cuerpo dentro
+  local local_estado local_paquetes casa sshdir ak c cambio faltan ruta llave_ok zona rc abre par
+  local windows=no fw=no dev z zona_dev
+  es_windows && windows=si
+
+  revisar_usuario 09 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  # Ningún renglón de aquí lee las reglas del firewall (piden sudo): un verde no dice que esté
+  # abierto SOLO lo pedido: con cockpit y un 9999/tcp abiertos de más, salió todo en verde (medido).
+  nota_verde="Ojo: «todo en verde» no dice que en el firewall esté abierto solo lo pedido: sin sudo no lo leo. Compruébalo con sudo firewall-cmd --list-all y --permanent --list-all (tus casillas)"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r09' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r09» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r09"
+  fi
+
+  # --- R9.1 · El reenvío del puerto web: 127.0.0.1:8080 de tu computadora al 80 de alma --------
+  reglas=$(printf '%s\n' "${INFO}" | grep '^Forwarding(' | sed 's/^Forwarding([0-9]*)="\(.*\)"$/\1/' \
+    | awk -F, -v p="${WEB_REENVIO}" '$2=="tcp" && $3=="127.0.0.1" && $4==p && $6=="80"')
+  if [ -n "${reglas}" ]; then
+    si "El puerto ${WEB_REENVIO} de tu computadora, solo desde 127.0.0.1, va al 80 de la máquina virtual (medí: las reglas Forwarding)"
+  else
+    no "No encontré el reenvío de 127.0.0.1:${WEB_REENVIO} al 80 (medí: las reglas Forwarding). Paso 5: VBoxManage controlvm ${VM} natpf1 \"web,tcp,127.0.0.1,${WEB_REENVIO},,80\""
+  fi
+
+  # --- R9.1 · Tu llave, en tu computadora: solo se lee ---------------------------------------
+  llave="${HOME}/.ssh/alma_r09"; pub="${llave}.pub"; carpeta="${HOME}/rhcsa-r09"; llave_ok=no
+  if [ ! -f "${llave}" ] || [ ! -f "${pub}" ]; then
+    no "No encontré tu llave en ${llave} y ${pub} (medí: que existan los dos archivos). Paso 1: ssh-keygen -t ed25519 -f ~/.ssh/alma_r09"
+  else
+    modo=$(modo_de "${llave}")
+    huella=$(ssh-keygen -lf "${pub}" 2>/dev/null | tr -d '\r' | head -n 1)
+    tipo=$(printf '%s\n' "${huella}" | sed -n 's/.*(\([A-Z0-9-]*\))$/\1/p')
+    huella=$(printf '%s\n' "${huella}" | awk '{print $2}')
+    case "${modo}" in
+      600|400) ;;
+      *) if [ "${windows}" = "si" ]; then
+           echo "⚠️  Tu llave privada dice permisos «${modo:-?}», pero en Windows ese número casi nunca es lo que revisa ssh (medí: stat, en Git Bash). No te pongo rojo: la prueba de verdad es entrar con ella, abajo"
+         else
+           no "Tu llave privada ${llave} tiene permisos «${modo:-?}»; ssh la ignora si el grupo u otros tienen algún permiso sobre ella, y la lección la deja en 600 (medí: stat). Arréglalo con chmod 600 ~/.ssh/alma_r09"
+         fi ;;
+    esac
+    if [ -z "${huella}" ]; then
+      no "No pude leer la huella de ${pub} (medí: ssh-keygen -lf). Paso 1: genera la llave otra vez con otro nombre, o revisa que el archivo .pub sea el de tu llave"
+    elif [ "${tipo}" != "ED25519" ]; then
+      no "Tu llave es de tipo «${tipo:-?}»; la lección la pide ED25519 (medí: ssh-keygen -lf ~/.ssh/alma_r09.pub). Paso 1: ssh-keygen -t ed25519"
+    elif [ "${modo}" = "600" ] || [ "${modo}" = "400" ]; then
+      si "Tu llave está en ${llave}, en ${modo}, y es ED25519 con la huella ${huella} (medí: stat y ssh-keygen -lf)"
+      llave_ok=si
+    elif [ "${windows}" = "si" ]; then
+      si "Tu llave está en ${llave} y es ED25519 con la huella ${huella} (medí: ssh-keygen -lf)"
+      llave_ok=si
+    fi
+    # ¿La privada y la .pub son el mismo par? ssh-keygen -lf sobre la privada lee la .pub de al lado
+    # si existe (medido en OpenSSH 10.5), así que se le pregunta por un enlace en una carpeta
+    # temporal, donde no hay .pub: así lee la parte pública que trae la propia privada, sin frase.
+    # El enlace no copia la llave; si el sistema no hace enlaces de verdad, no se compara.
+    par=$(huella_de_privada "${llave}")
+    if [ -n "${par}" ] && [ -n "${huella}" ] && [ "${par}" != "${huella}" ]; then
+      llave_ok=no
+      no "Tu llave privada ${llave} y tu ${pub} no son el mismo par: la privada es ${par} y la .pub es ${huella} (medí: ssh-keygen -lf de cada una). No borres nada: si tienes la privada buena, regrésala; si no, haz otro par con el paso 1 e instálalo con el paso 2"
+    fi
+    # Con una frase vacía, ssh-keygen -y solo saca la llave pública si la privada NO tiene frase.
+    # Que falle no basta para decir «tiene frase»: un archivo dañado también falla. Solo cuenta
+    # como frase el mensaje «incorrect passphrase supplied to decrypt private key»; medido en
+    # OpenSSH 10.5, un archivo que no es llave dice «invalid format».
+    # Con permisos abiertos, ssh-keygen ni intenta abrirla («bad permissions», medido en OpenSSH
+    # 10.5): no se puede saber si tiene frase hasta el chmod 600, y no se culpa a la llave.
+    if [ ! -r "${llave}" ]; then
+      no "No puedo leer tu llave privada ${llave} con tu usuario (medí: que se pueda leer). Debe ser tuya y en 600: chmod 600 ~/.ssh/alma_r09"
+    elif [ "${windows}" = "no" ] && [ "${modo}" != "600" ] && [ "${modo}" != "400" ]; then
+      echo "⚠️  No revisé si tu llave privada tiene frase de paso: con esos permisos, ssh-keygen ni la abre. Después del chmod 600 de arriba, vuelve a correr el verifica"
+    elif abre=$(ssh-keygen -y -P "" -f "${llave}" 2>&1 >/dev/null < /dev/null); then
+      no "Tu llave privada no tiene frase de paso: quien copie ese archivo entra a tu servidor (medí: ssh-keygen -y con una frase vacía, que funcionó). Paso 1: ponle una con ssh-keygen -p -f ~/.ssh/alma_r09"
+    elif printf '%s\n' "${abre}" | grep -q 'incorrect passphrase'; then
+      si "Tu llave privada tiene frase de paso (medí: ssh-keygen -y con una frase vacía, que no la abrió)"
+    elif printf '%s\n' "${abre}" | grep -q 'bad permissions'; then
+      llave_ok=no
+      no "ssh-keygen no abre tu llave privada ${llave}: dice que sus permisos están demasiado abiertos (medí: ssh-keygen -y, «bad permissions»). Arréglalo con chmod 600 ~/.ssh/alma_r09"
+    elif printf '%s\n' "${abre}" | grep -qE 'invalid format|error in libcrypto|unknown or unsupported key type'; then
+      # Los textos salen de la tabla de errores de OpenSSH (ssherr.c), iguales en 9.9 y 10.5.
+      llave_ok=no
+      no "Tu llave privada ${llave} no se puede leer como llave: ¿la editaste o se copió incompleta? (medí: ssh-keygen -y, «$(printf '%s\n' "${abre}" | tr -d '\r' | tail -n 1)»). Si tienes la copia buena, regrésala; si no, haz otra con el paso 1 e instálala con el paso 2"
+    else
+      # Un mensaje que no conozco (otra versión de OpenSSH) no prueba ni frase ni daño: no lo
+      # pongo en rojo, y la entrada con la llave, abajo, dice si sirve.
+      echo "⚠️  No pude saber si tu llave privada tiene frase de paso: ssh-keygen -y contestó algo que no conozco (medí: ssh-keygen -y con una frase vacía, «$(printf '%s\n' "${abre}" | tr -d '\r' | tail -n 1)»). Compruébalo tú: ssh -i ~/.ssh/alma_r09 te la tiene que pedir"
+    fi
+  fi
+  local_estado=$(suma_de "${carpeta}/estado.html")
+  local_paquetes=$(suma_de "${carpeta}/paquetes.txt")
+
+  # --- Adentro, sin sudo, y con la contraseña: la regla 2 dice que se queda encendida ------
+  ENTRAR_SOLO_CONTRASENA=si entrar "${usuario}" R09 \
+    'echo "R09 entré"
+     export LC_ALL=C
+     cd "$HOME" 2>/dev/null
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "CASA $(stat -c "%U|%a" . 2>/dev/null)"
+     echo "SSHDIR $(stat -c "%U|%a" .ssh 2>/dev/null)"
+     echo "AK $(stat -c "%U|%a" .ssh/authorized_keys 2>/dev/null)"
+     if [ -r .ssh/authorized_keys ]; then echo "AK_LEO si"; else echo "AK_LEO no"; fi
+     echo "AK_HUELLAS $(ssh-keygen -lf .ssh/authorized_keys 2>/dev/null | awk "{print \$2}" | tr "\n" " ")"
+     echo "SUMA_ESTADO $(sha256sum r09/estado.html 2>/dev/null | cut -d" " -f1)"
+     echo "SUMA_PAQUETES $(sha256sum r09/paquetes.txt 2>/dev/null | cut -d" " -f1)"
+     echo "SUMA_WEB $(sha256sum /var/www/html/estado.html 2>/dev/null | cut -d" " -f1)"
+     echo "HTTPD $(systemctl is-enabled httpd 2>/dev/null)|$(systemctl is-active httpd 2>/dev/null)"
+     echo "ESCUCHA80 $(ss -Htln 2>/dev/null | awk "\$4 ~ /:80\$/" | wc -l)"
+     echo "FIREWALLD $(systemctl is-enabled firewalld 2>/dev/null)|$(systemctl is-active firewalld 2>/dev/null)"
+     echo "RUTAS $(ip -4 route show default 2>/dev/null | tr "\n" ";")"
+     echo "ZONAS $(for d in $(ls /sys/class/net 2>/dev/null); do printf "%s|%s " "$d" "$(firewall-cmd --get-zone-of-interface="$d" 2>/dev/null)"; done)"
+     echo "OMISION $(firewall-cmd --get-default-zone 2>/dev/null)"
+     echo "CAMBIOS $(stat -c "%n:%Z" .ssh .ssh/authorized_keys r09/estado.html r09/paquetes.txt /var/www/html/estado.html /etc/systemd/system/multi-user.target.wants/httpd.service 2>/dev/null | tr "\n" " ")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). No te pongo rojo: míralas con systemctl --failed; si es httpd, abajo sale en rojo" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME)
+  # Con firewalld apagado todo pasa: entonces que algo llegue no dice nada del firewall.
+  case "$(renglon FIREWALLD)" in *\|active) fw=si ;; esac
+
+  # --- R9.1 · Los permisos que sshd revisa antes de aceptar una llave (StrictModes) ---------
+  casa=$(renglon CASA); sshdir=$(renglon SSHDIR); ak=$(renglon AK)
+  if [ -z "${ak}" ]; then
+    no "No existe ~/.ssh/authorized_keys en alma, o no lo pude leer (medí: stat). Paso 2: ssh-copy-id -i ~/.ssh/alma_r09.pub -p 2223 ${usuario}@127.0.0.1"
+  else
+    # sshd (StrictModes) rechaza la llave si el grupo u otros pueden ESCRIBIR en tu carpeta, en
+    # ~/.ssh o en authorized_keys, o si su dueño no eres tú ni root. Medido en alma: .ssh en 755,
+    # 711 o 705 y authorized_keys en 644 entran con la llave; también .ssh de root en 755 y
+    # authorized_keys de root en 644. authorized_keys en 620, .ssh en 702 o .ssh de otra cuenta, no.
+    # Por eso aquí se acepta cualquier modo sin escritura de grupo ni de otros (los dos últimos
+    # dígitos en 0, 1, 4 o 5); 700 y 600, tuyos, son lo que deja la lección, no lo que exige sshd.
+    if dueno_ok "${casa%%|*}" "${usuario}" && dueno_ok "${sshdir%%|*}" "${usuario}" && dueno_ok "${ak%%|*}" "${usuario}" \
+      && case "$(printf '%s' "${casa#*|}" | tail -c 3)" in [57][0145][0145]) true ;; *) false ;; esac \
+      && case "$(printf '%s' "${sshdir#*|}" | tail -c 3)" in [57][0145][0145]) true ;; *) false ;; esac \
+      && case "$(printf '%s' "${ak#*|}" | tail -c 3)" in [4-7][0145][0145]) true ;; *) false ;; esac; then
+      if [ "$(renglon AK_LEO)" = "si" ]; then
+        si "En alma, tu carpeta (${casa#*|}), ~/.ssh (${sshdir#*|}) y authorized_keys (${ak#*|}) son tuyos o de root, y nadie más escribe en ellos (medí: stat)"
+      else
+        # sshd lee authorized_keys con tu cuenta, no con la de root: si tú no lo lees, él tampoco.
+        no "En alma, tu cuenta no puede leer ~/.ssh/authorized_keys («${ak}», dueño|modo), y sshd lo lee como tú: así no acepta ninguna llave (medí: stat y que se pueda leer). Paso 2: dentro de alma, sudo chown ${usuario}: ~/.ssh/authorized_keys y chmod 600 ~/.ssh/authorized_keys"
+      fi
+    else
+      no "En alma, tu carpeta, ~/.ssh y authorized_keys dicen «${casa}», «${sshdir}» y «${ak}» (dueño|modo). sshd no acepta la llave si su dueño no eres tú ni root, o si el grupo u otros pueden escribir en ellos (medí: stat). Paso 2: dentro de alma, chmod go-w ~ ~/.ssh ~/.ssh/authorized_keys quita esa escritura de los tres"
+    fi
+    if [ -n "${huella:-}" ] && case " $(renglon AK_HUELLAS) " in *" ${huella} "*) true ;; *) false ;; esac; then
+      si "El authorized_keys de alma tiene tu llave pública: la huella ${huella} (medí: ssh-keygen -lf en tu computadora y en alma)"
+    elif [ -n "${huella:-}" ]; then
+      no "El authorized_keys de alma no tiene la huella de tu llave, ${huella} (medí: ssh-keygen -lf en tu computadora y en alma, «$(renglon AK_HUELLAS)»). Paso 2: ssh-copy-id -i ~/.ssh/alma_r09.pub -p 2223 ${usuario}@127.0.0.1"
+    fi
+  fi
+
+  # --- R9.1 · Entrar con la llave, de verdad: una segunda entrada que solo acepta la llave ---
+  # Solo la privada alma_r09: -F /dev/null aparta tu ~/.ssh/config (sus IdentityFile se suman aunque
+  # pidas IdentitiesOnly), IdentityAgent=none aparta tu agente (podría tener la llave buena aunque
+  # el archivo ya sea otro: medido) e IdentitiesOnly deja solo la de -i. AddKeysToAgent=no y
+  # UseKeychain=no (solo existe en la Mac; IgnoreUnknown evita el error en Linux): ssh no la
+  # guarda en tu agente ni en tu llavero, para no cambiar nada en tu computadora.
+  if [ "${llave_ok}" = "si" ]; then
+    echo
+    echo "Ahora entro otra vez, solo con tu llave y sin contraseña. Si me pide algo, es la frase de paso de tu llave, no la contraseña de ${usuario}:"
+    dentro=$(ssh -F /dev/null -o IdentityAgent=none -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o IdentitiesOnly=yes \
+      -o PreferredAuthentications=publickey -o AddKeysToAgent=no -o IgnoreUnknown=UseKeychain -o UseKeychain=no \
+      -i "${llave}" -p "${PUERTO}" "${usuario}@127.0.0.1" 'echo "R09LLAVE entré"' 2>&1 | tr -d '\r')
+    if printf '%s\n' "${dentro}" | grep -q '^R09LLAVE entré' && [ "${fw}" = "si" ]; then
+      si "Entré a alma solo con tu llave privada alma_r09, sin contraseña, sin tu agente y sin tu ~/.ssh/config; y como entré por la tarjeta NAT, el firewall sigue dejando pasar SSH (medí: ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -i ~/.ssh/alma_r09)"
+    elif printf '%s\n' "${dentro}" | grep -q '^R09LLAVE entré'; then
+      si "Entré a alma solo con tu llave privada alma_r09, sin contraseña, sin tu agente y sin tu ~/.ssh/config (medí: ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -i ~/.ssh/alma_r09)"
+    else
+      no "No pude entrar solo con tu llave (medí: ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -i ~/.ssh/alma_r09, «$(printf '%s\n' "${dentro}" | tail -n 1)»). Si la frase de paso está bien, en alma: journalctl -t sshd-session -n 20 dice por qué (paso 2)"
+    fi
+  fi
+
+  # --- R9.1 · Los archivos copiados: la misma suma en los dos lados -------------------------
+  if [ -z "${local_estado}" ]; then
+    no "No encontré ${carpeta}/estado.html en tu computadora (medí: que se pueda leer). Paso 3: créalo ahí antes de subirlo"
+  elif [ "${local_estado}" = "${VACIO}" ]; then
+    no "Tu ${carpeta}/estado.html está vacío (medí: su sha256, que es el de un archivo sin nada). Paso 3: escríbele la página con echo y súbelo otra vez"
+  elif [ "${local_estado}" != "$(renglon SUMA_ESTADO)" ]; then
+    no "~/r09/estado.html de alma no es igual al de tu computadora (medí: sha256 de los dos, «$(renglon SUMA_ESTADO)» contra «${local_estado}»). Paso 3: súbelo otra vez con scp"
+  elif [ "${local_estado}" != "$(renglon SUMA_WEB)" ]; then
+    no "/var/www/html/estado.html de alma no es igual a tu estado.html (medí: sha256 de los dos, «$(renglon SUMA_WEB)»). Paso 5: sudo cp ~/r09/estado.html /var/www/html/"
+  else
+    si "estado.html es el mismo en tu computadora, en ~/r09 y en /var/www/html de alma (medí: sha256 de los tres)"
+  fi
+  if [ -z "${local_paquetes}" ]; then
+    no "No encontré ${carpeta}/paquetes.txt en tu computadora (medí: que se pueda leer). Paso 3: bájalo de alma con sftp"
+  elif [ "${local_paquetes}" = "${VACIO}" ]; then
+    no "Tu ${carpeta}/paquetes.txt está vacío (medí: su sha256, que es el de un archivo sin nada). Paso 3: en alma, rpm -qa | sort > ~/r09/paquetes.txt, y bájalo otra vez"
+  elif [ -z "$(renglon SUMA_PAQUETES)" ]; then
+    no "No encontré ~/r09/paquetes.txt en alma (medí: sha256sum). Paso 3: rpm -qa | sort > ~/r09/paquetes.txt"
+  elif [ "${local_paquetes}" != "$(renglon SUMA_PAQUETES)" ]; then
+    no "paquetes.txt de tu computadora no es igual al de alma (medí: sha256 de los dos). Si lo volviste a crear en alma, bájalo otra vez (paso 3)"
+  else
+    si "paquetes.txt es el mismo en alma y en tu computadora (medí: sha256 de los dos)"
+  fi
+
+  # --- R9.1 · El servicio web y firewalld, encendidos y que arrancan solos -------------------
+  case "$(renglon HTTPD)" in
+    enabled\|active)
+      if [ "$(renglon ESCUCHA80)" -gt 0 ] 2>/dev/null; then
+        si "httpd arranca solo, está encendido y escucha en el 80 (medí: systemctl is-enabled, is-active y ss -tln)"
+      else
+        no "httpd está encendido, pero nadie escucha en el 80 (medí: ss -tln). Revisa con systemctl status httpd"
+      fi ;;
+    *) no "httpd dice «$(renglon HTTPD)» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl is-enabled y is-active). Paso 5: sudo systemctl enable --now httpd" ;;
+  esac
+  case "$(renglon FIREWALLD)" in
+    enabled\|active) si "firewalld arranca solo y está encendido (medí: systemctl is-enabled y is-active)" ;;
+    *) no "firewalld dice «$(renglon FIREWALLD)» (arranque|ahora); la lección lo deja enabled|active: apagado, deja pasar todo (medí: systemctl is-enabled y is-active). sudo systemctl enable --now firewalld" ;;
+  esac
+  # Tu tarjeta NAT es la de la ruta por 10.0.2.2, la puerta de la red NAT de VirtualBox, como en la
+  # R07; no la primera ruta de omisión: la tarjeta de la R07 también puede tener una (medido en alma).
+  dev=$(renglon RUTAS | tr ';' '\n' | awk '/ via 10\.0\.2\.2 / {for (i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}')
+  [ -n "${dev}" ] || dev=$(renglon RUTAS | tr ';' '\n' | awk '/^default / {for (i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}')
+  zona_dev=""
+  for z in $(renglon ZONAS); do case "${z}" in "${dev}|"*) zona_dev="${z#*|}"; break ;; esac; done
+  zona="${dev}|${zona_dev}|$(renglon OMISION)"
+  case "${zona}" in
+    ?*"|public|public") si "Tu tarjeta NAT (${zona%%|*}) está en la zona public, la de omisión (medí: firewall-cmd --get-zone-of-interface y --get-default-zone, que no piden sudo). Qué deja pasar esa zona no lo leo sin sudo: compáralo tú con sudo firewall-cmd --list-all" ;;
+    *) no "La tarjeta NAT, su zona y la zona de omisión dicen «${zona}»; la lección trabaja en public (medí: firewall-cmd --get-zone-of-interface y --get-default-zone). Paso 4" ;;
+  esac
+
+  # --- R9.1 · Desde tu computadora: ¿el 80 contesta a través del firewall? -------------------
+  if [ -n "${reglas}" ]; then
+    web=$(pide_estado)
+    cuerpo=$(printf '%s\n' "${web}" | sed -n 's/^CUERPO //p')
+    case "${web}" in
+      "STATUS HTTP/"*" 200"*)
+        if [ -n "${local_estado}" ] && [ -n "${cuerpo}" ] && [ "${cuerpo}" = "$(head -n 1 "${carpeta}/estado.html" | tr -d '\r')" ] && [ "${fw}" = "si" ]; then
+          si "Desde tu computadora, alma contesta tu estado.html por el 80: el firewall lo deja pasar (medí: GET /estado.html a 127.0.0.1:${WEB_REENVIO}, «$(printf '%s\n' "${web}" | sed -n 's/^STATUS //p')» y su primer renglón)"
+        elif [ -n "${local_estado}" ] && [ -n "${cuerpo}" ] && [ "${cuerpo}" = "$(head -n 1 "${carpeta}/estado.html" | tr -d '\r')" ]; then
+          si "Desde tu computadora, alma contesta tu estado.html por el 80, pero con firewalld apagado eso no prueba que el firewall lo deje pasar (medí: GET /estado.html a 127.0.0.1:${WEB_REENVIO}, «$(printf '%s\n' "${web}" | sed -n 's/^STATUS //p')» y su primer renglón)"
+        else
+          no "Alma contesta en el 80, pero no con tu estado.html (medí: GET /estado.html a 127.0.0.1:${WEB_REENVIO}, «${cuerpo}»). Paso 5: sudo cp ~/r09/estado.html /var/www/html/"
+        fi ;;
+      "STATUS "*) no "Alma contestó «$(printf '%s\n' "${web}" | sed -n 's/^STATUS //p')» al pedir /estado.html (medí: GET a 127.0.0.1:${WEB_REENVIO}). Paso 5: revisa que esté en /var/www/html y que lo copiaste con cp, no con mv" ;;
+      SIN_RESPUESTA) no "Pedí /estado.html a 127.0.0.1:${WEB_REENVIO} y en 5 segundos no llegó nada (medí: la conexión a través del reenvío). En la prueba, así se vio el 80 cerrado en el firewall: sudo firewall-cmd --list-all y el paso 5" ;;
+      *) no "Pedí /estado.html a 127.0.0.1:${WEB_REENVIO} y la conexión se cortó o se rechazó sin respuesta (medí: la conexión a través del reenvío). En la prueba, así se vio el 80 sin nadie escuchando: revisa httpd con systemctl status httpd" ;;
+    esac
+  fi
+
+  # --- Reiniciaste después de los cambios ------------------------------------------------------
+  # Las reglas del firewall viven en /etc/firewalld, que tu usuario no lee: su fecha no entra aquí.
+  cambio=""; faltan=""
+  # Las rutas sin «/» al principio son de tu carpeta en alma: se muestran con «~/».
+  for ruta in .ssh .ssh/authorized_keys r09/estado.html r09/paquetes.txt /var/www/html/estado.html /etc/systemd/system/multi-user.target.wants/httpd.service; do
+    case " $(renglon CAMBIOS) " in *" ${ruta}:"*) ;; *) case "${ruta}" in /*) faltan="${faltan} ${ruta}" ;; *) faltan="${faltan} ~/${ruta}" ;; esac ;; esac
+  done
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || case "${c%:*}" in /*) cambio="${cambio} ${c%:*}" ;; *) cambio="${cambio} ~/${c%:*}" ;; esac ;;
+    esac
+  done
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «${btime}»)"
+  elif [ -n "${faltan}" ]; then
+    no "No pude leer la fecha de cambio de:${faltan} (medí: stat %Z). Sin ella no puedo saber si reiniciaste después de cambiarla (pasos 2, 3 y 5)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). Reinicia con sudo systemctl reboot y vuelve a correr el verifica"
+  else
+    si "Reiniciaste después del último cambio a lo que alcanzo a ver: ~/.ssh, authorized_keys, los archivos de ~/r09, /var/www/html/estado.html y el arranque de httpd (medí: btime contra su ctime). Las reglas del firewall no las alcanzo sin sudo: van en tus casillas"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -1957,11 +2327,13 @@ case "${1:-}" in
   06) leccion=06; siguiente=07; shift; verifica_06 "$@" ;;
   07) leccion=07; siguiente=08; shift; verifica_07 "$@" ;;
   08) leccion=08; siguiente=09; shift; verifica_08 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario o bash verifica 08 tu-usuario"; exit 2 ;;
+  09) leccion=09; siguiente=10; shift; verifica_09 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario o bash verifica 09 tu-usuario"; exit 2 ;;
 esac
 
 echo
 if [ "${falta}" -eq 0 ]; then
+  [ -z "${nota_verde}" ] || echo "${nota_verde}"
   echo "Lección R${leccion}: todo en verde. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."
   exit 0
 fi

@@ -45,6 +45,7 @@
 - [06 · LVM: дискове, които растат](06-lvm-discos-que-crecen.md): физически томове, една група и един логически том, който расте със своя XFS без да се демонтира
 - [07 · Мрежа и услуги с nmcli и systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): втора мрежова карта с фиксирани IPv4 и IPv6, името, /etc/hosts, часът с chrony и услуги, които стартират сами
 - [08 · Потребители, пароли и права](08-usuarios-contrasenas-y-permisos.md): акаунти и групи, изтичане с chage, sudo за група с visudo, umask, споделена папка със setgid и ACL, и един «отказан достъп», решен без да се отваря папката за всички
+- [09 · SSH с ключ, копиране между сървъри и firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): ключ ED25519 с фраза за достъп, scp и sftp с проверена сума, и порт, отворен във firewalld само за поисканото, в runtime и постоянно
 
 ## Лиценз
 
