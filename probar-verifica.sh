@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 09 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 10 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -1182,6 +1182,161 @@ caso "R09 sin usuario"           2 "Uso: bash verifica 09 tu-usuario"       "${i
 VERIFICA_WEB_REENVIO_PRUEBA="8080;id" \
 caso09 "R09 reenvío web de prueba no numérico" 2 "no es un número"        "${info09}" "$(adentro09)"
 unset VERIFICA_WEB_PUERTO_PRUEBA
+# --- R10: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R10 cuando todo está bien: se copió de una corrida
+# real contra la máquina de prueba, tras reiniciar (las horas son de esa corrida).
+adentro10() {  # adentro10 [sed sobre la salida buena]
+  printf '%s\n' 'R10 entré' 'ESTADO running' 'BTIME 1796848922' 'MODO Enforcing' 'CONFIG enforcing' 'TIPO targeted' \
+    'HOY BOOT_IMAGE=(hd0,gpt2)/vmlinuz-6.12.0-264.16.1.el10_3.aarch64 root=/dev/mapper/almalinux-root ro crashkernel=2G-4G:256M,4G-64G:320M,64G-:576M rd.lvm.lv=almalinux/root rd.lvm.lv=almalinux/swap quiet' \
+    'GUARDADA root=/dev/mapper/almalinux-root ro crashkernel=2G-4G:256M,4G-64G:320M,64G-:576M rd.lvm.lv=almalinux/root rd.lvm.lv=almalinux/swap quiet' \
+    'CTX_DIR unconfined_u:object_r:httpd_sys_content_t:s0' 'CTX_IDX unconfined_u:object_r:httpd_sys_content_t:s0' \
+    'DEF_DIR system_u:object_r:httpd_sys_content_t:s0' 'DEF_IDX system_u:object_r:httpd_sys_content_t:s0' \
+    'DEF_SUB system_u:object_r:httpd_sys_content_t:s0' \
+    'BOOL_VIVO on' 'PUERTO_DISCO http_port_t' 'BOOL_DISCO on' 'PERMISIVO_DISCO no' 'PUERTO_VIVO http_port_t' 'PERMISIVO_VIVO no' \
+    'HTTPD enabled|active' 'ESCUCHA8010 1' 'WEB8010 200|<h1>sitio de la R10</h1>' 'ARCHIVO8010 <h1>sitio de la R10</h1>' \
+    'SUMA8010 7416d7d311e5a27d9ac79137741c6c259e4e3591230c600a5f5c4f08bcba4825|7416d7d311e5a27d9ac79137741c6c259e4e3591230c600a5f5c4f08bcba4825' \
+    'WEBUSR 200|<h1>pagina de alumna</h1>' 'ARCHIVOUSR <h1>pagina de alumna</h1>' \
+    'SUMAUSR c216ad5830ee39a7ef54ad145abdb73b9c190e34f1068f86aa56ed93f1a605b3|c216ad5830ee39a7ef54ad145abdb73b9c190e34f1068f86aa56ed93f1a605b3' 'USERDIR disabled;enabled alumna;public_html;' \
+    'CAMBIOS /etc/selinux/config:1796281200 /srv/r10:1796848658 /srv/r10/index.html:1796848658 /etc/httpd/conf.d/r10.conf:1796848627 /etc/httpd/conf.d/userdir.conf:1796848651 public_html:1796848651 public_html/index.html:1796848651 /etc/selinux/targeted/policy/policy.35:1796848661 /etc/kernel/cmdline:1796281200 /etc/selinux/targeted/contexts/files/file_contexts.subs:1796281200 ' \
+    | sed "${1:-}"
+}
+info10="${bueno_info}
+SnapshotName-1=\"antes-r10\"
+SnapshotUUID-1=\"10\""
+cambia10() { printf '%s\n' "${info10}" | sed "$1"; }
+caso10() { ARGUMENTOS_CASO="10 alumna" caso "$@"; }
+caso10 "R10 todo bien"                0 "Lección R10: todo en verde"      "${info10}" "$(adentro10)"
+caso10 "R10 el verde recuerda lo que no mide" 0 "un puerto, una regla de etiquetas o un booleano de más no los veo sin sudo" "${info10}" "$(adentro10)"
+caso10 "R10 con líneas de Windows"    0 "Lección R10: todo en verde"      "$(printf '%s\n' "${info10}" | sed 's/$/\r/')" "$(adentro10 's/$/\r/')"
+caso10 "R10 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia10 '/^SnapshotName="limpia"/d')" "$(adentro10)"
+caso10 "R10 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info10}" ""
+caso10 "R10 contesta el guion de la R09" 1 "No pude entrar por SSH"       "${info10}" "$(adentro09)"
+caso10 "R10 antes-r10 en verde"       0 "Existe la instantánea «antes-r10»" "${info10}" "$(adentro10)"
+caso10 "R10 sin antes-r10"            1 "No existe la instantánea «antes-r10»" "$(cambia10 '/antes-r10/d')" "$(adentro10)"
+caso10 "R10 sistema degradado: aviso" 0 "hay unidades que fallaron"        "${info10}" "$(adentro10 's/^ESTADO .*/ESTADO degraded/')"
+caso10 "R10 sistema sin arrancar"     1 "El sistema no terminó de arrancar" "${info10}" "$(adentro10 's/^ESTADO .*/ESTADO /')"
+caso10 "R10 enforcing en verde"       0 "SELinux está en Enforcing ahora" "${info10}" "$(adentro10)"
+caso10 "R10 permissive ahora"         1 "SELinux dice «Permissive», no Enforcing" "${info10}" "$(adentro10 's/^MODO .*/MODO Permissive/')"
+caso10 "R10 disabled ahora"           1 "SELinux dice «Disabled», no Enforcing" "${info10}" "$(adentro10 's/^MODO .*/MODO Disabled/')"
+NO_DEBE_CASO="con SELinux en Enforcing (medí" \
+caso10 "R10 permissive: la web no lo atribuye" 1 "eso no prueba que las etiquetas estén bien" "${info10}" "$(adentro10 's/^MODO .*/MODO Permissive/')"
+caso10 "R10 permissive: el booleano tampoco" 1 "eso no prueba que el booleano haga falta" "${info10}" "$(adentro10 's/^MODO .*/MODO Permissive/')"
+caso10 "R10 config en verde"          0 "SELinux queda en enforcing también al arrancar" "${info10}" "$(adentro10)"
+caso10 "R10 arranque en verde"        0 "sin selinux=0 ni enforcing=0 en la línea del kernel" "${info10}" "$(adentro10)"
+# enforcing=0 guardado con grubby: arrancó en permissive, un setenforce 1 lo pone en Enforcing y el
+# archivo dice enforcing; el verifica anterior daba todo en verde (medido en alma).
+caso10 "R10 enforcing=0 guardado"     1 "La línea de arranque del kernel trae: enforcing=0 (hoy) enforcing=0 (guardado)" "${info10}" "$(adentro10 's/^HOY .*/& enforcing=0/;s/^GUARDADA .*/& enforcing=0/')"
+caso10 "R10 selinux=0 guardado"       1 "La línea de arranque del kernel trae: selinux=0 (guardado)" "${info10}" "$(adentro10 's/^GUARDADA .*/& selinux=0/')"
+caso10 "R10 selinux=0 al final de hoy" 1 "selinux=0 (hoy)"                "${info10}" "$(adentro10 's/^HOY .*/HOY BOOT_IMAGE=x ro selinux=0/')"
+caso10 "R10 otra política en el archivo" 1 "SELINUXTYPE=«mls», no targeted" "${info10}" "$(adentro10 's/^TIPO .*/TIPO mls/')"
+caso10 "R10 config en permissive"     1 "SELINUX=«permissive», no enforcing" "${info10}" "$(adentro10 's/^CONFIG .*/CONFIG permissive/')"
+caso10 "R10 config en disabled"       1 "SELINUX=«disabled», no enforcing" "${info10}" "$(adentro10 's/^CONFIG .*/CONFIG disabled/')"
+# disabled escrito sin reiniciar (getenforce aún Enforcing): regresar el renglón basta (QA de la R10, medido).
+caso10 "R10 disabled escrito sin reiniciar" 1 "como no has reiniciado, no pierdes nada" "${info10}" "$(adentro10 's/^CONFIG .*/CONFIG disabled/')"
+NO_DEBE_CASO="no pierdes nada" \
+caso10 "R10 disabled ya arrancado"    1 "si ya arrancó en disabled (getenforce dice Disabled), lo más seguro es la instantánea" "${info10}" "$(adentro10 's/^CONFIG .*/CONFIG disabled/;s/^MODO .*/MODO Disabled/')"
+caso10 "R10 config sin leer"          1 "SELINUX=«nada», no enforcing"     "${info10}" "$(adentro10 's/^CONFIG .*/CONFIG /')"
+caso10 "R10 etiqueta en verde"        0 "la política también dicta ese tipo para las dos rutas" "${info10}" "$(adentro10)"
+# El verifica no corre restorecon: compara stat con matchpathcon. No dice que «sobrevive»: no lo midió.
+NO_DEBE_CASO="sobrevive a un restorecon" \
+caso10 "R10 etiqueta: no presume un restorecon" 0 "la regla persistente quedó alineada (medí: stat -c %C y matchpathcon)" "${info10}" "$(adentro10)"
+caso10 "R10 solo chcon"               1 "Así se ve un chcon"               "${info10}" "$(adentro10 's/^DEF_DIR .*/DEF_DIR system_u:object_r:var_t:s0/;s/^DEF_IDX .*/DEF_IDX system_u:object_r:var_t:s0/')"
+caso10 "R10 chcon solo al archivo"    1 "La política dice «var_t» para /srv/r10" "${info10}" "$(adentro10 's/^DEF_DIR .*/DEF_DIR system_u:object_r:var_t:s0/;s/^DEF_IDX .*/DEF_IDX system_u:object_r:var_t:s0/;s/^CTX_DIR .*/CTX_DIR unconfined_u:object_r:var_t:s0/')"
+caso10 "R10 sin regla ni etiqueta"    1 "La política dice «var_t» para /srv/r10" "${info10}" "$(adentro10 's/_content_t/_xx/g;s/^DEF_DIR .*/DEF_DIR system_u:object_r:var_t:s0/;s/^DEF_IDX .*/DEF_IDX system_u:object_r:var_t:s0/;s/^CTX_DIR .*/CTX_DIR unconfined_u:object_r:var_t:s0/;s/^CTX_IDX .*/CTX_IDX unconfined_u:object_r:var_t:s0/;s/_xx/_content_t/g')"
+caso10 "R10 regla sin restorecon"     1 "Falta aplicarla: sudo restorecon -Rv /srv/r10" "${info10}" "$(adentro10 's/^CTX_DIR .*/CTX_DIR unconfined_u:object_r:var_t:s0/;s/^CTX_IDX .*/CTX_IDX unconfined_u:object_r:var_t:s0/')"
+caso10 "R10 index.html movido con mv" 1 "su index.html «user_home_t»"      "${info10}" "$(adentro10 's/^CTX_IDX .*/CTX_IDX unconfined_u:object_r:user_home_t:s0/')"
+caso10 "R10 mv: no culpa solo a la regla" 1 "un archivo llegó después con otra etiqueta (un mv la trae consigo)" "${info10}" "$(adentro10 's/^CTX_IDX .*/CTX_IDX unconfined_u:object_r:user_tmp_t:s0/')"
+# Regla corta «/srv/r10» sin (/.*)?: la carpeta sí, lo de adentro no; agregar otra deja la corta.
+caso10 "R10 regla que no cubre lo de adentro" 1 "Antes mira sudo semanage fcontext -l -C" "${info10}" "$(adentro10 's/^DEF_IDX .*/DEF_IDX system_u:object_r:var_t:s0/;s/^CTX_IDX .*/CTX_IDX unconfined_u:object_r:var_t:s0/')"
+# Dos reglas literales, sin (/.*)?: la carpeta y su index.html sí; un archivo nuevo adentro, no.
+caso10 "R10 regla sin (/.*)?: lo nuevo adentro" 1 "«var_t» para un archivo nuevo adentro" "${info10}" "$(adentro10 's/^DEF_SUB .*/DEF_SUB system_u:object_r:var_t:s0/')"
+caso10 "R10 sin /srv/r10"             1 "No encontré /srv/r10"             "${info10}" "$(adentro10 's/^CTX_DIR .*/CTX_DIR /;s/^CTX_IDX .*/CTX_IDX /')"
+caso10 "R10 puerto en verde"          0 "El puerto 8010/tcp tiene la etiqueta http_port_t" "${info10}" "$(adentro10)"
+caso10 "R10 puerto sin etiqueta"      1 "dice «unreserved_port_t» en la política cargada" "${info10}" "$(adentro10 's/^PUERTO_DISCO .*/PUERTO_DISCO unreserved_port_t/;s/^PUERTO_VIVO .*/PUERTO_VIVO unreserved_port_t/')"
+caso10 "R10 puerto con otra regla: -m" 1 "sudo semanage port -m -t http_port_t -p tcp 8010" "${info10}" "$(adentro10 's/^PUERTO_DISCO .*/PUERTO_DISCO http_cache_port_t/;s/^PUERTO_VIVO .*/PUERTO_VIVO http_cache_port_t/')"
+caso10 "R10 puerto solo en la cargada" 1 "«http_port_t» en la política cargada y «unreserved_port_t» en la del disco" "${info10}" "$(adentro10 's/^PUERTO_DISCO .*/PUERTO_DISCO unreserved_port_t/')"
+caso10 "R10 booleano en verde"        0 "guardado en la política del disco" "${info10}" "$(adentro10)"
+caso10 "R10 booleano sin -P"          1 "Te faltó la -P"                   "${info10}" "$(adentro10 's/^BOOL_DISCO .*/BOOL_DISCO off/')"
+caso10 "R10 booleano apagado"         1 "httpd_enable_homedirs está «off»"  "${info10}" "$(adentro10 's/^BOOL_VIVO .*/BOOL_VIVO off/')"
+caso10 "R10 booleano sin leer"        1 "httpd_enable_homedirs está «sin leer»" "${info10}" "$(adentro10 's/^BOOL_VIVO .*/BOOL_VIVO /')"
+caso10 "R10 permisivo en verde"       0 "httpd_t, el dominio de httpd, no está en modo permisivo" "${info10}" "$(adentro10)"
+caso10 "R10 httpd_t permisivo"        1 "httpd_t está en modo permisivo por su cuenta" "${info10}" "$(adentro10 's/^PERMISIVO_VIVO .*/PERMISIVO_VIVO si/;s/^PERMISIVO_DISCO .*/PERMISIVO_DISCO si/')"
+# semanage permissive -a -N httpd_t lo deja permisivo solo en el disco (medido en alma): al arrancar, lo será.
+caso10 "R10 httpd_t permisivo solo en el disco" 1 "«no» en la cargada y «si» en la del disco" "${info10}" "$(adentro10 's/^PERMISIVO_DISCO .*/PERMISIVO_DISCO si/')"
+caso10 "R10 permisivo: la web 8010 no lo atribuye" 1 "con httpd_t en modo permisivo eso no prueba que las etiquetas estén bien" "${info10}" "$(adentro10 's/^PERMISIVO_VIVO .*/PERMISIVO_VIVO si/')"
+caso10 "R10 permisivo: la web de tu usuario tampoco" 1 "con httpd_t en modo permisivo eso no prueba que el booleano haga falta" "${info10}" "$(adentro10 's/^PERMISIVO_VIVO .*/PERMISIVO_VIVO si/')"
+# Con selinux=0 no existe /sys/fs/selinux/policy y setools, sin ruta, abría el archivo del disco (medido).
+NO_DEBE_CASO="python3-setools sobre /sys/fs/selinux/policy" \
+caso10 "R10 sin política cargada"     1 "No hay política cargada: /sys/fs/selinux/policy no existe" "${info10}" "$(adentro10 's/^MODO .*/MODO Disabled/;s/^PUERTO_VIVO .*/PUERTO_VIVO sin_politica/;s/^PERMISIVO_VIVO .*/PERMISIVO_VIVO sin_politica/;s/^BOOL_VIVO .*/BOOL_VIVO /')"
+NO_DEBE_CASO="httpd_t, el dominio de httpd, no está en modo permisivo" \
+caso10 "R10 sin política cargada: no presume httpd_t" 1 "no pude revisar el puerto 8010 ni httpd_t en la política viva" "${info10}" "$(adentro10 's/^MODO .*/MODO Disabled/;s/^PUERTO_VIVO .*/PUERTO_VIVO sin_politica/;s/^PERMISIVO_VIVO .*/PERMISIVO_VIVO sin_politica/;s/^BOOL_VIVO .*/BOOL_VIVO /')"
+# Sin python3-setools no se lee la política: no se pone rojo ni verde de lo que no se midió.
+NO_DEBE_CASO="El puerto 8010/tcp tiene" \
+caso10 "R10 sin setools: aviso"       0 "No pude leer la política sin sudo" "${info10}" "$(adentro10 '/^PUERTO_/d;/^BOOL_DISCO/d;/^PERMISIVO/d;s/^BOOL_VIVO on/BOOL_VIVO on\nSETOOLS no/')"
+NO_DEBE_CASO="guardado en la política del disco" \
+caso10 "R10 sin setools: el booleano no presume" 0 "Si se guardó con -P no lo pude leer" "${info10}" "$(adentro10 '/^PUERTO_/d;/^BOOL_DISCO/d;/^PERMISIVO/d;s/^BOOL_VIVO on/BOOL_VIVO on\nSETOOLS no/')"
+# Sin setools tampoco se ve httpd_t permisivo (y con él los dos sitios dan 200): el aviso lo dice
+# y el final no dice «todo en verde».
+caso10 "R10 sin setools: nombra httpd_t permisivo" 0 "ni si httpd_t está en modo permisivo" "${info10}" "$(adentro10 '/^PUERTO_/d;/^BOOL_DISCO/d;/^PERMISIVO/d;s/^BOOL_VIVO on/BOOL_VIVO on\nSETOOLS no/')"
+NO_DEBE_CASO="«todo en verde»" \
+caso10 "R10 sin setools: la nota no dice «todo en verde»" 0 "Ojo: el verde no dice que no hayas abierto de más" "${info10}" "$(adentro10 '/^PUERTO_/d;/^BOOL_DISCO/d;/^PERMISIVO/d;s/^BOOL_VIVO on/BOOL_VIVO on\nSETOOLS no/')"
+NO_DEBE_CASO="Lección R10: todo en verde" \
+caso10 "R10 sin setools: verde con salvedad" 0 "Lección R10: verde en lo que pude medir, pero sin python3-setools" "${info10}" "$(adentro10 '/^PUERTO_/d;/^BOOL_DISCO/d;/^PERMISIVO/d;s/^BOOL_VIVO on/BOOL_VIVO on\nSETOOLS no/')"
+# ss -tln sin sudo no dice qué programa escucha: el verde no dice que sea httpd.
+caso10 "R10 httpd en verde"           0 "httpd arranca solo y está encendido, y hay un programa escuchando en el 8010" "${info10}" "$(adentro10)"
+caso10 "R10 httpd apagado"            1 "httpd dice «enabled|inactive»"   "${info10}" "$(adentro10 's/^HTTPD .*/HTTPD enabled|inactive/;s/^WEB8010 .*/WEB8010 000|/;s/^WEBUSR .*/WEBUSR 000|/')"
+caso10 "R10 httpd que no arranca solo" 1 "httpd dice «disabled|active»"   "${info10}" "$(adentro10 's/^HTTPD .*/HTTPD disabled|active/')"
+caso10 "R10 httpd fallido"            1 "httpd dice «enabled|failed»"     "${info10}" "$(adentro10 's/^HTTPD .*/HTTPD enabled|failed/')"
+# Con el 8010 ocupado y ya etiquetado, el journal dice Address already in use, sin AVC (medido en alma).
+caso10 "R10 httpd fallido: nombra el puerto ocupado" 1 "con Address already in use, otro programa ocupa el 8010, y sudo ss -ltnp 'sport = :8010' dice cuál" "${info10}" "$(adentro10 's/^HTTPD .*/HTTPD enabled|failed/;s/^ESCUCHA8010 .*/ESCUCHA8010 0/;s/^WEB8010 .*/WEB8010 000|/')"
+caso10 "R10 nadie en el 8010"         1 "nadie escucha en el 8010"         "${info10}" "$(adentro10 's/^ESCUCHA8010 .*/ESCUCHA8010 0/')"
+caso10 "R10 web 8010 en verde"        0 "http://127.0.0.1:8010/ contesta 200 con tu /srv/r10/index.html" "${info10}" "$(adentro10)"
+caso10 "R10 web 8010 en 403"          1 "http://127.0.0.1:8010/ contesta 403" "${info10}" "$(adentro10 's/^WEB8010 .*/WEB8010 403|<!DOCTYPE HTML PUBLIC "-\/\/IETF\/\/DTD HTML 2.0\/\/EN">/')"
+caso10 "R10 web 8010 no contesta"     1 "http://127.0.0.1:8010/ no contesta" "${info10}" "$(adentro10 's/^WEB8010 .*/WEB8010 000|/')"
+caso10 "R10 web 8010 otra página"     1 "contesta 200, pero no con tu /srv/r10/index.html" "${info10}" "$(adentro10 's/^WEB8010 .*/WEB8010 200|<!DOCTYPE html PUBLIC/')"
+caso10 "R10 web 8010 404"             1 "http://127.0.0.1:8010/ contesta «404»" "${info10}" "$(adentro10 's/^WEB8010 .*/WEB8010 404|<!DOCTYPE/')"
+caso10 "R10 web 8010 primer renglón vacío" 1 "contesta 200, pero el primer renglón llegó vacío" "${info10}" "$(adentro10 's/^WEB8010 .*/WEB8010 200|/;s/^ARCHIVO8010 .*/ARCHIVO8010 /')"
+# Otra página con el mismo primer renglón: el cuerpo completo (sha256sum) no coincide.
+caso10 "R10 web 8010: mismo primer renglón, otra página" 1 "su primer renglón es el de tu /srv/r10/index.html, pero el resto no" "${info10}" "$(adentro10 's/^SUMA8010 [0-9a-f]*|/SUMA8010 0000|/')"
+caso10 "R10 web 8010 sin suma del archivo" 1 "pero el resto no: sirve otra página" "${info10}" "$(adentro10 's/^SUMA8010 \([0-9a-f]*\)|.*/SUMA8010 \1|/')"
+caso10 "R10 web 8010 sin archivo"     1 "contesta 200, pero no con tu /srv/r10/index.html" "${info10}" "$(adentro10 's/^ARCHIVO8010 .*/ARCHIVO8010 /')"
+caso10 "R10 web de tu usuario en verde" 0 "http://127.0.0.1/~alumna/ contesta 200 con tu ~/public_html/index.html" "${info10}" "$(adentro10)"
+caso10 "R10 web de tu usuario en 403" 1 "http://127.0.0.1/~alumna/ contesta 403" "${info10}" "$(adentro10 's/^WEBUSR .*/WEBUSR 403|<!DOCTYPE/')"
+caso10 "R10 web de tu usuario en 404" 1 "¿Están UserDir enabled alumna y UserDir public_html" "${info10}" "$(adentro10 's/^WEBUSR .*/WEBUSR 404|<!DOCTYPE/')"
+caso10 "R10 web de tu usuario no contesta" 1 "http://127.0.0.1/~alumna/ no contesta" "${info10}" "$(adentro10 's/^WEBUSR .*/WEBUSR 000|/')"
+caso10 "R10 web de tu usuario primer renglón vacío" 1 "Revisa que ~/public_html/index.html tenga texto" "${info10}" "$(adentro10 's/^WEBUSR .*/WEBUSR 200|/;s/^ARCHIVOUSR .*/ARCHIVOUSR /')"
+caso10 "R10 web de tu usuario: mismo primer renglón, otra página" 1 "su primer renglón es el de tu ~/public_html/index.html, pero el resto no" "${info10}" "$(adentro10 's/^SUMAUSR [0-9a-f]*|/SUMAUSR 0000|/')"
+# UserDir solo para tu cuenta (UserDir disabled + UserDir enabled alumna), no para todas (medido en alma).
+caso10 "R10 UserDir solo tu cuenta en verde" 0 "UserDir está cerrado para todas las cuentas salvo: alumna (medí" "${info10}" "$(adentro10)"
+caso10 "R10 UserDir abierto a todas"  1 "UserDir publica las carpetas de todas las cuentas" "${info10}" "$(adentro10 's/^USERDIR .*/USERDIR disabled root;public_html;/')"
+caso10 "R10 UserDir cerrado, no para ti" 1 "UserDir está cerrado, pero no abierto para alumna" "${info10}" "$(adentro10 's/^USERDIR .*/USERDIR disabled;enabled beto;public_html;/')"
+caso10 "R10 UserDir sin leer"         1 "No encontré ningún UserDir activo" "${info10}" "$(adentro10 's/^USERDIR .*/USERDIR /')"
+caso10 "R10 web de tu usuario otra página" 1 "contesta 200, pero no con tu ~/public_html/index.html" "${info10}" "$(adentro10 's/^WEBUSR .*/WEBUSR 200|<h1>otra<\/h1>/')"
+caso10 "R10 reinicio en verde"        0 "Reiniciaste después del último cambio" "${info10}" "$(adentro10)"
+caso10 "R10 reinicio nombra la línea del kernel" 0 "/etc/selinux/config, /etc/kernel/cmdline, /srv/r10" "${info10}" "$(adentro10)"
+# El ctime no dice que algo esté mal: dice que falta probar el reinicio.
+caso10 "R10 cambio tras reiniciar no lo llama error" 1 "No quiere decir que esté mal" "${info10}" "$(adentro10 's/public_html:[0-9]*/public_html:1796849000/')"
+# Sin /etc/kernel/cmdline legible no se presume el siguiente arranque, ni se nombra en el reinicio.
+NO_DEBE_CASO="Lección R10: todo en verde" \
+caso10 "R10 /etc/kernel/cmdline sin leer: salvedad" 0 "verde en lo que pude medir, pero no leí /etc/kernel/cmdline" "${info10}" "$(adentro10 's/^GUARDADA .*/GUARDADA -sin-leer-/')"
+NO_DEBE_CASO="/etc/kernel/cmdline, /srv/r10" \
+caso10 "R10 reinicio sin /etc/kernel/cmdline no la nombra" 0 "último cambio a /etc/selinux/config, /srv/r10" "${info10}" "$(adentro10 's/ \/etc\/kernel\/cmdline:[0-9]*//')"
+caso10 "R10 regla equivalente (-e) sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/selinux/targeted/contexts/files/file_contexts.subs" "${info10}" "$(adentro10 's/file_contexts.subs:[0-9]*/file_contexts.subs:1796849000/')"
+caso10 "R10 regla nueva sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/selinux/targeted/policy/policy.35" "${info10}" "$(adentro10 's/policy.35:[0-9]*/policy.35:1796849000/')"
+caso10 "R10 config cambiada sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/selinux/config" "${info10}" "$(adentro10 's/config:[0-9]*/config:1796849000/')"
+caso10 "R10 página cambiada sin reiniciar" 1 "Cambió después del arranque de hoy: ~/public_html/index.html" "${info10}" "$(adentro10 's/public_html\/index.html:[0-9]*/public_html\/index.html:1796849000/')"
+caso10 "R10 r10.conf sin fecha"       1 "No pude leer la fecha de cambio de: /etc/httpd/conf.d/r10.conf" "${info10}" "$(adentro10 's/ \/etc\/httpd\/conf.d\/r10.conf:[0-9]*//')"
+caso10 "R10 política sin fecha"       1 "No pude leer la fecha de cambio de: /etc/selinux/targeted/policy/policy." "${info10}" "$(adentro10 's/ \/etc\/selinux\/targeted\/policy\/policy.35:[0-9]*//')"
+caso10 "R10 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info10}" "$(adentro10 's/^BTIME .*/BTIME /')"
+caso10 "R10 fechas sin leer"          1 "No pude comparar las fechas de cambio con el arranque" "${info10}" "$(adentro10 's/^CAMBIOS .*/CAMBIOS /')"
+BASH_CASO=/bin/bash \
+caso10 "R10 todo bien en /bin/bash"   0 "Lección R10: todo en verde"      "${info10}" "$(adentro10)"
+BASH_CASO=/bin/bash \
+caso10 "R10 solo chcon en /bin/bash"  1 "Así se ve un chcon"               "${info10}" "$(adentro10 's/^DEF_DIR .*/DEF_DIR system_u:object_r:var_t:s0/;s/^DEF_IDX .*/DEF_IDX system_u:object_r:var_t:s0/')"
+ARGUMENTOS_CASO="10" \
+caso "R10 sin usuario"           2 "Uso: bash verifica 10 tu-usuario"       "${info10}" "$(adentro10)"
+ARGUMENTOS_CASO="10 -oProxyCommand=x" \
+caso "R10 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info10}" "$(adentro10)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -1189,5 +1344,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 698 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 798 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

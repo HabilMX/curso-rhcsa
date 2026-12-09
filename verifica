@@ -12,6 +12,7 @@
 #   bash verifica 07 tu-usuario     (lección R07)
 #   bash verifica 08 tu-usuario     (lección R08)
 #   bash verifica 09 tu-usuario     (lección R09)
+#   bash verifica 10 tu-usuario     (lección R10)
 #
 # Solo lee: no cambia tu configuración ni tus archivos, ni en tu computadora ni en la máquina
 # virtual. Una excepción, en la R09: para comparar tu llave privada con tu .pub, crea un enlace
@@ -88,6 +89,15 @@
 #        computadora pide /estado.html por el reenvío 8080 → 80. Las reglas del firewall no las
 #        lee: firewall-cmd --list-all pide sudo. Lo que ve es si el 80 contesta; por eso, con
 #        todo en verde, recuerda que «abierto solo lo pedido» lo compruebas tú.
+#   R10: la instantánea antes-r10, que el sistema terminó de arrancar, SELinux en enforcing
+#        ahora (getenforce) y al arrancar (/etc/selinux/config), la etiqueta de /srv/r10 y de su
+#        index.html (httpd_sys_content_t) y que sea la que dicta la política (matchpathcon): así
+#        se distingue un chcon de una regla de semanage fcontext; con python3-setools lee la
+#        política sin sudo, la cargada y la del disco: el 8010/tcp en http_port_t, el booleano
+#        httpd_enable_homedirs guardado con -P y que httpd_t no esté en modo permisivo; httpd
+#        encendido y escuchando en el 8010, y dentro de alma pide con curl http://127.0.0.1:8010/
+#        y http://127.0.0.1/~tu-usuario/. Lo que agregaste de más con semanage (puertos, reglas,
+#        booleanos) no lo lee: semanage -l pide sudo.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -114,6 +124,8 @@ case "${WEB_PUERTO}" in ''|*[!0-9]*) echo "El puerto web de prueba no es un núm
 falta=0
 # Lo que una lección quiere recordar al final, solo si todo salió en verde (la R09 lo usa).
 nota_verde=""
+# Lo que no pude medir y que impide decir «todo en verde» (R10 sin python3-setools).
+salvedad=""
 si() { echo "✅ ${1}"; }
 no() { echo "❌ ${1}"; falta=1; }
 
@@ -2317,6 +2329,286 @@ verifica_09() {
   fi
 }
 
+# R10 — SELinux sin apagarlo. Todo se lee sin sudo: getenforce, /etc/selinux/config, stat %C,
+# matchpathcon (la etiqueta que dicta la política para esa ruta), getsebool, y la política
+# misma con python3-setools: el archivo de /etc/selinux/targeted/policy (lo que se carga al
+# arrancar) y /sys/fs/selinux/policy (la cargada ahora). Medido en alma: los dos se leen sin
+# sudo; un setsebool sin -P cambia la cargada y no el archivo; semanage port y setsebool -P
+# cambian los dos. semanage -l, en cambio, pide sudo: lo que agregaste de más no lo veo.
+# tipo_de CONTEXTO: el tercer campo de usuario:rol:tipo:nivel.
+tipo_de() { printf '%s\n' "$1" | awk -F: '{print $3}'; }
+# «suma de lo que contestó|suma del archivo»: iguales y las dos leídas.
+cuerpo_igual() { case "$1" in ""|"|"*|*"|") return 1 ;; esac; [ "${1%%|*}" = "${1#*|}" ]; }
+verifica_10() {
+  local usuario="${1:-}" foto btime modo config tipo arranque d i dd di ds cambio faltan ruta c pat
+  local pdisco pvivo bdisco bvivo pmdisco pmvivo web8010 webusr archivo8010 archivousr setools guardada
+  local userdir abiertas
+
+  revisar_usuario 10 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  nota_verde="Ojo: el verde no dice que no hayas abierto de más: un puerto, una regla de etiquetas o un booleano de más no los veo sin sudo. Compáralo con sudo semanage port -l -C, sudo semanage fcontext -l -C y sudo semanage boolean -l -C (tus casillas)"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r10' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r10» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r10"
+  fi
+
+  entrar "${usuario}" R10 \
+    'echo "R10 entré"
+     export LC_ALL=C
+     cd "$HOME" 2>/dev/null
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "MODO $(getenforce 2>/dev/null)"
+     # Como libselinux: el primer SELINUX= válido, sin espacios y sin distinguir mayúsculas
+     # (medido: con «SELINUX=Enforcing », sestatus dice enforcing y un sed a secas, no).
+     echo "CONFIG $(sed -n "s/^SELINUX=[[:space:]]*//p" /etc/selinux/config 2>/dev/null | tr "[:upper:]" "[:lower:]" | awk "NR == 1 { p = \$0 } !v && match(\$0, /^(enforcing|permissive|disabled)/) { v = substr(\$0, 1, RLENGTH) } END { print (v != \"\" ? v : p) }")"
+     echo "TIPO $(sed -n "s/^SELINUXTYPE=[[:space:]]*//p" /etc/selinux/config 2>/dev/null | head -n 1 | awk "{print \$1}")"
+     echo "HOY $(cat /proc/cmdline 2>/dev/null)"
+     echo "GUARDADA $(cat /etc/kernel/cmdline 2>/dev/null || echo "-sin-leer-")"
+     echo "CTX_DIR $(stat -c %C /srv/r10 2>/dev/null)"
+     echo "CTX_IDX $(stat -c %C /srv/r10/index.html 2>/dev/null)"
+     echo "DEF_DIR $(matchpathcon -n /srv/r10 2>/dev/null)"
+     echo "DEF_IDX $(matchpathcon -n /srv/r10/index.html 2>/dev/null)"
+     # Una ruta que no existe: matchpathcon dice qué recibiría un archivo nuevo ahí adentro.
+     echo "DEF_SUB $(matchpathcon -n /srv/r10/sub/prueba.html 2>/dev/null)"
+     echo "BOOL_VIVO $(getsebool httpd_enable_homedirs 2>/dev/null | awk "{print \$3}")"
+     python3 - <<"PY" 2>/dev/null || echo "SETOOLS no"
+import glob, os, re, setools
+def puerto(p):
+    t = [str(c.context.type_) for c in p.portcons() if str(c.protocol) == "tcp" and c.ports.low <= 8010 <= c.ports.high]
+    t.sort(key=lambda x: 0 if x != "unreserved_port_t" else 1)
+    return t[0] if t else "-"
+def booleano(p):
+    b = [x.state for x in p.bools() if str(x) == "httpd_enable_homedirs"]
+    return ("on" if b[0] else "off") if b else "-"
+def permisivo(p):
+    return "si" if p.lookup_type("httpd_t").ispermissive else "no"
+# policy.NN por número, no por orden alfabético: un policy.35.bak no cuenta.
+pols = [f for f in glob.glob("/etc/selinux/targeted/policy/policy.*") if re.search(r"/policy\.[0-9]+$", f)]
+disco = setools.SELinuxPolicy(max(pols, key=lambda f: int(f.rsplit(".", 1)[1])))
+print("PUERTO_DISCO " + puerto(disco))
+print("BOOL_DISCO " + booleano(disco))
+print("PERMISIVO_DISCO " + permisivo(disco))
+# La cargada, por su ruta: sin ruta, setools cae al archivo del disco si SELinux está apagado.
+if os.path.exists("/sys/fs/selinux/policy"):
+    vivo = setools.SELinuxPolicy("/sys/fs/selinux/policy")
+    print("PUERTO_VIVO " + puerto(vivo))
+    print("PERMISIVO_VIVO " + permisivo(vivo))
+else:
+    print("PUERTO_VIVO sin_politica")
+    print("PERMISIVO_VIVO sin_politica")
+PY
+     echo "HTTPD $(systemctl is-enabled httpd 2>/dev/null)|$(systemctl is-active httpd 2>/dev/null)"
+     echo "ESCUCHA8010 $(ss -Htln 2>/dev/null | awk "\$4 ~ /:8010\$/" | wc -l)"
+     r=$(curl -s -m 5 -w "\n%{http_code}" http://127.0.0.1:8010/ 2>/dev/null)
+     echo "WEB8010 $(printf "%s\n" "$r" | tail -n 1)|$(printf "%s\n" "$r" | head -n 1)"
+     echo "ARCHIVO8010 $(head -n 1 /srv/r10/index.html 2>/dev/null)"
+     # El cuerpo completo contra el archivo: dos páginas pueden compartir el primer renglón.
+     echo "SUMA8010 $(curl -s -m 5 http://127.0.0.1:8010/ 2>/dev/null | sha256sum | cut -c 1-64)|$(sha256sum < /srv/r10/index.html 2>/dev/null | cut -c 1-64)"
+     r=$(curl -s -m 5 -w "\n%{http_code}" "http://127.0.0.1/~$(id -un)/" 2>/dev/null)
+     echo "WEBUSR $(printf "%s\n" "$r" | tail -n 1)|$(printf "%s\n" "$r" | head -n 1)"
+     echo "ARCHIVOUSR $(head -n 1 public_html/index.html 2>/dev/null)"
+     echo "SUMAUSR $(curl -s -m 5 "http://127.0.0.1/~$(id -un)/" 2>/dev/null | sha256sum | cut -c 1-64)|$(sha256sum < public_html/index.html 2>/dev/null | cut -c 1-64)"
+     # Los UserDir activos (sin los comentados), en minúsculas y separados por «;».
+     echo "USERDIR $(sed -n "s/^[[:space:]]*userdir[[:space:]]\{1,\}//Ip" /etc/httpd/conf.d/userdir.conf 2>/dev/null | sed "s/[[:space:]]*\$//" | tr "[:upper:]" "[:lower:]" | tr "\n" ";")"
+     echo "CAMBIOS $(stat -c "%n:%Z" /etc/selinux/config /srv/r10 /srv/r10/index.html /etc/httpd/conf.d/r10.conf /etc/httpd/conf.d/userdir.conf public_html public_html/index.html /etc/selinux/targeted/policy/policy.* /etc/kernel/cmdline /etc/selinux/targeted/contexts/files/file_contexts.subs 2>/dev/null | tr "\n" " ")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) echo "⚠️  El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). No te pongo rojo: míralas con systemctl --failed; si es httpd, abajo sale en rojo" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Espera un poco y vuelve a correr el verifica" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME)
+
+  # --- R10.1 · El modo: enforcing ahora y en el próximo arranque ------------------------------
+  modo=$(renglon MODO); config=$(renglon CONFIG)
+  if [ "${modo}" = "Enforcing" ]; then
+    si "SELinux está en Enforcing ahora (medí: getenforce)"
+  else
+    no "SELinux dice «${modo:-nada}», no Enforcing (medí: getenforce). Si usaste setenforce 0 para diagnosticar, regrésalo con sudo setenforce 1 (paso 1)"
+  fi
+  tipo=$(renglon TIPO)
+  # Un selinux=0 o enforcing=0 en la línea del kernel manda por encima de /etc/selinux/config.
+  # /proc/cmdline es el arranque de hoy; /etc/kernel/cmdline, lo que grubby guarda para el
+  # siguiente (las entradas de /boot/loader/entries no se leen sin sudo: R02).
+  arranque=""; guardada=$(renglon GUARDADA)
+  for c in selinux=0 enforcing=0; do
+    case " $(renglon HOY) " in *" ${c} "*) arranque="${arranque} ${c} (hoy)" ;; esac
+    case " ${guardada} " in *" ${c} "*) arranque="${arranque} ${c} (guardado)" ;; esac
+  done
+  if [ "${guardada}" = "-sin-leer-" ]; then
+    # Sin /etc/kernel/cmdline no se sabe qué trae el siguiente arranque: no se presume.
+    echo "⚠️  No pude leer /etc/kernel/cmdline, lo que grubby guarda para el siguiente arranque (medí: cat). Revísalo tú: sudo grubby --info=ALL | grep -E 'selinux=0|enforcing=0' no debe imprimir nada"
+    salvedad="${salvedad:+${salvedad}; y }no leí /etc/kernel/cmdline: revisa el siguiente arranque con sudo grubby --info=ALL"
+  fi
+  if [ -n "${arranque}" ]; then
+    no "La línea de arranque del kernel trae:${arranque} (medí: /proc/cmdline y /etc/kernel/cmdline). Manda por encima de /etc/selinux/config: con selinux=0 arranca apagado y con enforcing=0, en permissive. Quítalo con sudo grubby --update-kernel=ALL --remove-args=selinux (o enforcing) y reinicia, como en la R02"
+  elif [ "${config}" = "enforcing" ] && [ "${tipo}" = "targeted" ] && [ "${guardada}" = "-sin-leer-" ]; then
+    si "SELinux queda en enforcing también al arrancar, con la política targeted y sin selinux=0 ni enforcing=0 en la línea del kernel de hoy (medí: /etc/selinux/config como lo lee libselinux y /proc/cmdline)"
+  elif [ "${config}" = "enforcing" ] && [ "${tipo}" = "targeted" ]; then
+    si "SELinux queda en enforcing también al arrancar, con la política targeted y sin selinux=0 ni enforcing=0 en la línea del kernel (medí: /etc/selinux/config como lo lee libselinux, /proc/cmdline y /etc/kernel/cmdline; cada entrada de arranque, aparte, la da sudo grubby --info=ALL)"
+  elif [ "${config}" = "enforcing" ]; then
+    no "/etc/selinux/config dice SELINUXTYPE=«${tipo:-nada}», no targeted (medí: ese archivo). Al arrancar cargaría otra política: regrésalo a SELINUXTYPE=targeted con sudo vi y reinicia"
+  elif [ "${config}" = "disabled" ] && { [ "${modo}" = "Enforcing" ] || [ "${modo}" = "Permissive" ]; }; then
+    # Medido (QA de la R10): con disabled escrito y sin reiniciar, regresar el renglón basta.
+    no "/etc/selinux/config dice SELINUX=«disabled», no enforcing, pero SELinux sigue en «${modo}»: todavía no arrancó así (medí: ese archivo y getenforce). Regresa el renglón a SELINUX=enforcing con sudo vi y reinicia: como no has reiniciado, no pierdes nada"
+  else
+    no "/etc/selinux/config dice SELINUX=«${config:-nada}», no enforcing (medí: ese archivo). Regrésalo a SELINUX=enforcing con sudo vi y reinicia; si ya arrancó en disabled (getenforce dice Disabled), lo más seguro es la instantánea antes-r10: tabla «Cómo se deshace» (paso 1)"
+  fi
+
+  # --- R10.1 · La etiqueta de /srv/r10: la que tiene y la que dicta la política ---------------
+  d=$(tipo_de "$(renglon CTX_DIR)"); i=$(tipo_de "$(renglon CTX_IDX)")
+  dd=$(tipo_de "$(renglon DEF_DIR)"); di=$(tipo_de "$(renglon DEF_IDX)"); ds=$(tipo_de "$(renglon DEF_SUB)")
+  if [ -z "${d}" ] || [ -z "${i}" ]; then
+    no "No encontré /srv/r10 o /srv/r10/index.html, o no pude leer su etiqueta (medí: stat -c %C). Paso 3: sudo mkdir /srv/r10 y la página"
+  elif [ "${dd}" != "httpd_sys_content_t" ] || [ "${di}" != "httpd_sys_content_t" ] || [ "${ds}" != "httpd_sys_content_t" ]; then
+    if [ "${d}" = "httpd_sys_content_t" ] && [ "${i}" = "httpd_sys_content_t" ]; then
+      no "/srv/r10 y su index.html tienen la etiqueta httpd_sys_content_t, pero la política dice «${dd:-?}» para /srv/r10, «${di:-?}» para su index.html y «${ds:-?}» para un archivo nuevo adentro: un restorecon o un reetiquetado se la quita (medí: stat -c %C y matchpathcon). Así se ve un chcon, o una regla sin (/.*)?: paso 4, mira sudo semanage fcontext -l -C, y sudo semanage fcontext -a -t httpd_sys_content_t \"/srv/r10(/.*)?\" y sudo restorecon -Rv /srv/r10"
+    else
+      no "La política dice «${dd:-?}» para /srv/r10, «${di:-?}» para su index.html y «${ds:-?}» para un archivo nuevo adentro, no httpd_sys_content_t (medí: matchpathcon). Paso 4: sudo semanage fcontext -a -t httpd_sys_content_t \"/srv/r10(/.*)?\" y sudo restorecon -Rv /srv/r10. Antes mira sudo semanage fcontext -l -C: si ya hay otra regla para /srv/r10, quítala con sudo semanage fcontext -d y su ruta tal cual"
+    fi
+  elif [ "${d}" != "httpd_sys_content_t" ] || [ "${i}" != "httpd_sys_content_t" ]; then
+    no "La regla de /srv/r10 está, pero la carpeta dice «${d}» y su index.html «${i}» (medí: stat -c %C contra matchpathcon). Falta aplicarla: sudo restorecon -Rv /srv/r10 (paso 4). Si ya la aplicaste, un archivo llegó después con otra etiqueta (un mv la trae consigo), y el mismo restorecon lo arregla"
+  else
+    # No corre restorecon: lee la etiqueta (stat) y la que dicta la política (matchpathcon), y las compara.
+    si "/srv/r10 y su index.html tienen httpd_sys_content_t, y la política también dicta ese tipo para las dos rutas: la regla persistente quedó alineada (medí: stat -c %C y matchpathcon)"
+  fi
+
+  # --- R10.1 · El puerto 8010 y el booleano, en la política del disco y en la cargada ---------
+  if [ "$(renglon SETOOLS)" = "no" ]; then
+    setools=no
+    echo "⚠️  No pude leer la política sin sudo: falta python3-setools o no abrió (medí: python3 con setools). Así no revisé el puerto 8010, si el booleano se guardó con -P, ni si httpd_t está en modo permisivo (con él, SELinux no le niega nada a httpd y los dos sitios contestan igual). Revísalos tú: sudo semanage port -l -C, sudo semanage boolean -l -C, y que httpd_t no salga en sudo semanage permissive -l (ahí salen otros, de fábrica)"
+    salvedad="${salvedad:+${salvedad}; y }sin python3-setools no revisé el puerto 8010, el -P del booleano ni si httpd_t está en modo permisivo: revísalos con sudo, como dice el aviso de arriba"
+  else
+    setools=si
+  fi
+  pdisco=$(renglon PUERTO_DISCO); pvivo=$(renglon PUERTO_VIVO)
+  if [ "${setools}" = "si" ] && [ "${pvivo}" = "sin_politica" ]; then
+    # Medido en alma con selinux=0: sin ruta, setools abre el archivo del disco y no avisa.
+    setools=disco
+    no "No hay política cargada: /sys/fs/selinux/policy no existe, así que SELinux está apagado y no pude revisar el puerto 8010 ni httpd_t en la política viva (medí: si existe /sys/fs/selinux/policy). Regresa a enforcing (arriba) y vuelve a correr el verifica"
+  fi
+  if [ "${setools}" = "si" ]; then
+    if [ "${pdisco}" = "http_port_t" ] && [ "${pvivo}" = "http_port_t" ]; then
+      si "El puerto 8010/tcp tiene la etiqueta http_port_t en la política cargada y en la del disco, la que se carga al arrancar (medí: python3-setools sobre /sys/fs/selinux/policy y /etc/selinux/targeted/policy)"
+    elif [ "${pdisco}" = "unreserved_port_t" ] || [ "${pdisco}" = "http_port_t" ]; then
+      no "El puerto 8010/tcp dice «${pvivo:-?}» en la política cargada y «${pdisco:-?}» en la del disco; la lección lo deja en http_port_t (medí: python3-setools). Paso 3: sudo semanage port -a -t http_port_t -p tcp 8010"
+    else
+      no "El puerto 8010/tcp dice «${pvivo:-?}» en la política cargada y «${pdisco:-?}» en la del disco; la lección lo deja en http_port_t (medí: python3-setools). Ya tiene otra regla: mírala con sudo semanage port -l -C y cámbiala con sudo semanage port -m -t http_port_t -p tcp 8010 (paso 3)"
+    fi
+  fi
+  bvivo=$(renglon BOOL_VIVO); bdisco=$(renglon BOOL_DISCO)
+  if [ "${bvivo}" != "on" ]; then
+    no "El booleano httpd_enable_homedirs está «${bvivo:-sin leer}» (medí: getsebool). Paso 5: sudo setsebool -P httpd_enable_homedirs on"
+  elif [ "${setools}" != "si" ] && [ "${setools}" != "disco" ]; then
+    si "El booleano httpd_enable_homedirs está encendido ahora (medí: getsebool). Si se guardó con -P no lo pude leer: tus casillas"
+  elif [ "${bdisco}" = "on" ]; then
+    si "El booleano httpd_enable_homedirs está encendido ahora y guardado en la política del disco, como lo deja setsebool -P (medí: getsebool y python3-setools)"
+  else
+    no "El booleano httpd_enable_homedirs está encendido ahora, pero en la política del disco dice «${bdisco:-?}»: al reiniciar se apaga (medí: getsebool y python3-setools). Te faltó la -P: sudo setsebool -P httpd_enable_homedirs on (paso 5)"
+  fi
+  pmvivo=$(renglon PERMISIVO_VIVO); pmdisco=$(renglon PERMISIVO_DISCO)
+  if [ "${setools}" = "si" ]; then
+    if [ "${pmvivo}" = "no" ] && [ "${pmdisco}" = "no" ]; then
+      si "httpd_t, el dominio de httpd, no está en modo permisivo por su cuenta, ni en la política cargada ni en la del disco (medí: python3-setools)"
+    else
+      no "httpd_t está en modo permisivo por su cuenta: SELinux no le niega nada a httpd aunque getenforce diga Enforcing (medí: python3-setools, «${pmvivo:-?}» en la cargada y «${pmdisco:-?}» en la del disco). Quítalo con sudo semanage permissive -d httpd_t"
+    fi
+  fi
+
+  # --- R10.1 · El servicio responde, con SELinux en enforcing --------------------------------
+  case "$(renglon HTTPD)" in
+    enabled\|active)
+      if [ "$(renglon ESCUCHA8010)" -gt 0 ] 2>/dev/null; then
+        si "httpd arranca solo y está encendido, y hay un programa escuchando en el 8010 (medí: systemctl is-enabled, is-active y ss -tln, que sin sudo no dice qué programa; que sea httpd lo dice la página de abajo)"
+      else
+        no "httpd está encendido, pero nadie escucha en el 8010 (medí: ss -tln). Paso 3: el Listen 8010 de /etc/httpd/conf.d/r10.conf"
+      fi ;;
+    *) no "httpd dice «$(renglon HTTPD)» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl is-enabled y is-active). Si no arranca, sudo journalctl -u httpd -n 20 dice por qué: con Permission denied, el puerto sin etiqueta (paso 3); con Address already in use, otro programa ocupa el 8010, y sudo ss -ltnp 'sport = :8010' dice cuál" ;;
+  esac
+  web8010=$(renglon WEB8010); archivo8010=$(renglon ARCHIVO8010)
+  case "${web8010}" in
+    "200|"?*)
+      if [ "${web8010#200|}" = "${archivo8010}" ] && ! cuerpo_igual "$(renglon SUMA8010)"; then
+        no "http://127.0.0.1:8010/ contesta 200 y su primer renglón es el de tu /srv/r10/index.html, pero el resto no: sirve otra página (medí: sha256sum de lo que contestó contra el del archivo, «$(renglon SUMA8010)»). Revisa el DocumentRoot de /etc/httpd/conf.d/r10.conf (paso 3)"
+      elif [ "${web8010#200|}" = "${archivo8010}" ] && [ "${modo}" = "Enforcing" ] && [ "${pmvivo}" != "si" ]; then
+        si "Dentro de alma, http://127.0.0.1:8010/ contesta 200 con tu /srv/r10/index.html, completo, con SELinux en Enforcing (medí: curl, y sha256sum de lo que contestó contra el del archivo)"
+      elif [ "${web8010#200|}" = "${archivo8010}" ] && [ "${modo}" = "Enforcing" ]; then
+        no "http://127.0.0.1:8010/ contesta tu página, pero con httpd_t en modo permisivo eso no prueba que las etiquetas estén bien (medí: curl y python3-setools). Quita el modo permisivo y vuelve a correr el verifica"
+      elif [ "${web8010#200|}" = "${archivo8010}" ]; then
+        no "http://127.0.0.1:8010/ contesta tu página, pero con SELinux en «${modo}» eso no prueba que las etiquetas estén bien (medí: curl y getenforce). Regresa a enforcing y vuelve a correr el verifica"
+      else
+        no "http://127.0.0.1:8010/ contesta 200, pero no con tu /srv/r10/index.html (medí: curl, «${web8010#200|}», contra el archivo, «${archivo8010}»)"
+      fi ;;
+    "200|") no "http://127.0.0.1:8010/ contesta 200, pero el primer renglón llegó vacío (medí: curl dentro de alma). Revisa que /srv/r10/index.html tenga texto en su primer renglón (paso 3)" ;;
+    "403|"*) no "http://127.0.0.1:8010/ contesta 403 (medí: curl dentro de alma). En la prueba, así se vio /srv/r10 sin httpd_sys_content_t: paso 4 y sudo ausearch -m AVC -ts recent" ;;
+    "000|"*|"|"*|"") no "http://127.0.0.1:8010/ no contesta (medí: curl dentro de alma, 5 segundos). En la prueba, así se vio httpd sin arrancar por el puerto sin etiqueta: paso 3" ;;
+    *) no "http://127.0.0.1:8010/ contesta «${web8010%%|*}» (medí: curl dentro de alma). Paso 3" ;;
+  esac
+  webusr=$(renglon WEBUSR); archivousr=$(renglon ARCHIVOUSR)
+  case "${webusr}" in
+    "200|"?*)
+      if [ "${webusr#200|}" = "${archivousr}" ] && ! cuerpo_igual "$(renglon SUMAUSR)"; then
+        no "http://127.0.0.1/~${usuario}/ contesta 200 y su primer renglón es el de tu ~/public_html/index.html, pero el resto no: sirve otra página (medí: sha256sum de lo que contestó contra el del archivo, «$(renglon SUMAUSR)»)"
+      elif [ "${webusr#200|}" = "${archivousr}" ] && [ "${modo}" = "Enforcing" ] && [ "${pmvivo}" != "si" ]; then
+        si "Dentro de alma, http://127.0.0.1/~${usuario}/ contesta 200 con tu ~/public_html/index.html, completo, con SELinux en Enforcing (medí: curl, y sha256sum de lo que contestó contra el del archivo)"
+      elif [ "${webusr#200|}" = "${archivousr}" ] && [ "${modo}" = "Enforcing" ]; then
+        no "http://127.0.0.1/~${usuario}/ contesta tu página, pero con httpd_t en modo permisivo eso no prueba que el booleano haga falta (medí: curl y python3-setools). Quita el modo permisivo"
+      elif [ "${webusr#200|}" = "${archivousr}" ]; then
+        no "http://127.0.0.1/~${usuario}/ contesta tu página, pero con SELinux en «${modo}» eso no prueba que el booleano haga falta (medí: curl y getenforce). Regresa a enforcing"
+      else
+        no "http://127.0.0.1/~${usuario}/ contesta 200, pero no con tu ~/public_html/index.html (medí: curl, «${webusr#200|}», contra el archivo, «${archivousr}»)"
+      fi ;;
+    "200|") no "http://127.0.0.1/~${usuario}/ contesta 200, pero el primer renglón llegó vacío (medí: curl dentro de alma). Revisa que ~/public_html/index.html tenga texto en su primer renglón (paso 5)" ;;
+    "403|"*) no "http://127.0.0.1/~${usuario}/ contesta 403 (medí: curl dentro de alma). En la prueba se vio con tu carpeta en 700 (sin la x para otros) y con el booleano apagado: paso 5" ;;
+    "404|"*) no "http://127.0.0.1/~${usuario}/ contesta 404 (medí: curl dentro de alma). ¿Están UserDir enabled ${usuario} y UserDir public_html en /etc/httpd/conf.d/userdir.conf, y existe ~/public_html/index.html? Paso 5" ;;
+    "000|"*|"|"*|"") no "http://127.0.0.1/~${usuario}/ no contesta (medí: curl dentro de alma, 5 segundos). Revisa que httpd esté encendido: systemctl status httpd" ;;
+    *) no "http://127.0.0.1/~${usuario}/ contesta «${webusr%%|*}» (medí: curl dentro de alma). Paso 5" ;;
+  esac
+
+  # --- UserDir abierto solo para tu cuenta, no para todas ---------------------------------------
+  # Apache: «UserDir disabled» cierra todas, y «UserDir enabled CUENTA» abre solo esas.
+  userdir=$(renglon USERDIR)
+  abiertas=$(printf '%s\n' "${userdir}" | tr ';' '\n' | awk '$1 == "enabled" { for (i = 2; i <= NF; i++) printf "%s ", $i }')
+  if [ -z "${userdir}" ]; then
+    no "No encontré ningún UserDir activo en /etc/httpd/conf.d/userdir.conf, o no lo pude leer (medí: ese archivo). Paso 5"
+  elif ! case ";${userdir}" in *";disabled;"*) true ;; *) false ;; esac; then
+    no "UserDir publica las carpetas de todas las cuentas: en /etc/httpd/conf.d/userdir.conf falta el renglón UserDir disabled, solo, sin nombres (medí: ese archivo, «${userdir}»). Déjalo, agrega UserDir enabled ${usuario} y sudo systemctl reload httpd (paso 5)"
+  elif ! case " ${abiertas}" in *" $(printf '%s' "${usuario}" | tr '[:upper:]' '[:lower:]') "*) true ;; *) false ;; esac; then
+    no "UserDir está cerrado, pero no abierto para ${usuario}: falta UserDir enabled ${usuario} en /etc/httpd/conf.d/userdir.conf (medí: ese archivo, «${userdir}»). Paso 5"
+  else
+    si "UserDir está cerrado para todas las cuentas salvo: ${abiertas% } (medí: los UserDir de /etc/httpd/conf.d/userdir.conf)"
+  fi
+
+  # --- Reiniciaste después de los cambios (su ctime contra la hora del arranque) -------------
+  cambio=""; faltan=""
+  for ruta in /etc/selinux/config /srv/r10 /srv/r10/index.html /etc/httpd/conf.d/r10.conf /etc/httpd/conf.d/userdir.conf public_html public_html/index.html /etc/selinux/targeted/policy/policy.; do
+    # La política se llama policy.NN (35 en alma): de ella se busca el principio del nombre.
+    case "${ruta}" in */policy.) pat="${ruta}" ;; *) pat="${ruta}:" ;; esac
+    case " $(renglon CAMBIOS) " in *" ${pat}"*) ;; *) case "${ruta}" in /*) faltan="${faltan} ${ruta}" ;; *) faltan="${faltan} ~/${ruta}" ;; esac ;; esac
+  done
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || case "${c%:*}" in /*) cambio="${cambio} ${c%:*}" ;; *) cambio="${cambio} ~/${c%:*}" ;; esac ;;
+    esac
+  done
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «${btime}»)"
+  elif [ -n "${faltan}" ]; then
+    no "No pude leer la fecha de cambio de:${faltan} (medí: stat %Z). Sin ella no puedo saber si reiniciaste después de cambiarla (pasos 3 a 5)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). No quiere decir que esté mal: quiere decir que todavía no sé si sobrevive a un reinicio. Reinicia con sudo systemctl reboot y vuelve a correr el verifica"
+  else
+    case " $(renglon CAMBIOS)" in *" /etc/kernel/cmdline:"*) c="/etc/kernel/cmdline, " ;; *) c="" ;; esac
+    si "Reiniciaste después del último cambio a /etc/selinux/config, ${c}/srv/r10, los dos archivos de httpd, ~/public_html y la política del disco, que reescriben semanage y setsebool -P (medí: btime contra su ctime)"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -2328,12 +2620,14 @@ case "${1:-}" in
   07) leccion=07; siguiente=08; shift; verifica_07 "$@" ;;
   08) leccion=08; siguiente=09; shift; verifica_08 "$@" ;;
   09) leccion=09; siguiente=10; shift; verifica_09 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario o bash verifica 09 tu-usuario"; exit 2 ;;
+  10) leccion=10; siguiente=11; shift; verifica_10 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario o bash verifica 10 tu-usuario"; exit 2 ;;
 esac
 
 echo
 if [ "${falta}" -eq 0 ]; then
   [ -z "${nota_verde}" ] || echo "${nota_verde}"
+  [ -z "${salvedad}" ] || { echo "Lección R${leccion}: verde en lo que pude medir, pero ${salvedad}. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."; exit 0; }
   echo "Lección R${leccion}: todo en verde. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."
   exit 0
 fi

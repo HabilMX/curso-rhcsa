@@ -46,6 +46,7 @@
 - [07 · Мрежа и услуги с nmcli и systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): втора мрежова карта с фиксирани IPv4 и IPv6, името, /etc/hosts, часът с chrony и услуги, които стартират сами
 - [08 · Потребители, пароли и права](08-usuarios-contrasenas-y-permisos.md): акаунти и групи, изтичане с chage, sudo за група с visudo, umask, споделена папка със setgid и ACL, и един «отказан достъп», решен без да се отваря папката за всички
 - [09 · SSH с ключ, копиране между сървъри и firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): ключ ED25519 с фраза за достъп, scp и sftp с проверена сума, и порт, отворен във firewalld само за поисканото, в runtime и постоянно
+- [10 · SELinux, без да го изключваш](10-selinux-sin-apagarlo.md): режими, етикети на файлове, процеси и портове, правило със semanage fcontext, което оцелява след restorecon, и булев параметър, запазен с -P, със SELinux в Enforcing през цялото време
 
 ## Лиценз
 

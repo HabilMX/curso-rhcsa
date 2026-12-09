@@ -44,6 +44,7 @@ publican aquí conforme quedan probadas; el temario completo está en la página
 - [07 · Red y servicios con nmcli y systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md): una segunda tarjeta con IPv4 e IPv6 fijas, el nombre, /etc/hosts, la hora con chrony y servicios que arrancan solos
 - [08 · Usuarios, contraseñas y permisos](08-usuarios-contrasenas-y-permisos.md): cuentas y grupos, caducidad con chage, sudo para un grupo con visudo, el umask, una carpeta compartida con setgid y ACL, y un «permiso denegado» resuelto sin abrirle la carpeta a todos
 - [09 · SSH con llave, copiar entre servidores y firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): una llave ED25519 con frase de paso, scp y sftp con la suma comprobada, y un puerto abierto en firewalld solo para lo pedido, en runtime y permanente
+- [10 · SELinux sin apagarlo](10-selinux-sin-apagarlo.md): modos, etiquetas de archivos, procesos y puertos, una regla con semanage fcontext que sobrevive a restorecon y un booleano guardado con -P, con SELinux en Enforcing todo el tiempo
 
 ## Licencia
 

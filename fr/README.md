@@ -47,6 +47,7 @@ Publiées à ce jour :
 - [07 · Réseau et services avec nmcli et systemctl](07-red-y-servicios-con-nmcli-y-systemctl.md) : une seconde carte avec des IPv4 et IPv6 fixes, le nom, /etc/hosts, l'heure avec chrony et des services qui démarrent tout seuls
 - [08 · Utilisateurs, mots de passe et permissions](08-usuarios-contrasenas-y-permisos.md) : comptes et groupes, expiration avec chage, sudo pour un groupe avec visudo, l'umask, un dossier partagé avec setgid et ACL, et une « permission refusée » résolue sans ouvrir le dossier à tout le monde
 - [09 · SSH avec une clé, copier entre serveurs et firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md) : une clé ED25519 avec phrase secrète, scp et sftp avec la somme vérifiée, et un port ouvert dans firewalld seulement pour ce qui est demandé, en runtime et en permanent
+- [10 · SELinux sans l'éteindre](10-selinux-sin-apagarlo.md) : les modes, les étiquettes des fichiers, des processus et des ports, une règle avec semanage fcontext qui survit à restorecon et un booléen enregistré avec -P, avec SELinux en Enforcing tout le temps
 
 ## Licence
 
