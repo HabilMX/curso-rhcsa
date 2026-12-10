@@ -46,6 +46,7 @@ publican aquí conforme quedan probadas; el temario completo está en la página
 - [09 · SSH con llave, copiar entre servidores y firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): una llave ED25519 con frase de paso, scp y sftp con la suma comprobada, y un puerto abierto en firewalld solo para lo pedido, en runtime y permanente
 - [10 · SELinux sin apagarlo](10-selinux-sin-apagarlo.md): modos, etiquetas de archivos, procesos y puertos, una regla con semanage fcontext que sobrevive a restorecon y un booleano guardado con -P, con SELinux en Enforcing todo el tiempo
 - [11 · Carpetas de red: NFS y autofs](11-carpetas-de-red-nfs-y-autofs.md): exportar una carpeta con NFS, montarla a mano y desde /etc/fstab sin detener el arranque, y que autofs la monte sola al entrar, con mapa indirecto, directo y un comodín para carpetas de usuario
+- [12 · Scripts y tareas programadas](12-scripts-y-tareas-programadas.md): un script con if, for y $1 que revisa el disco, falla con un código claro cuando algo falta y deja su renglón en una bitácora, y ese script corriendo solo con at, con cron y con un timer de systemd de usuario que no pierde corridas
 
 ## Licencia
 

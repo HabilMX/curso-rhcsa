@@ -48,6 +48,7 @@ Published so far:
 - [09 · SSH with a key, copying between servers and firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): an ED25519 key with a passphrase, scp and sftp with the checksum verified, and a port opened in firewalld only for what was asked, in runtime and permanent
 - [10 · SELinux without turning it off](10-selinux-sin-apagarlo.md): modes, labels of files, processes and ports, a rule with semanage fcontext that survives restorecon and a boolean saved with -P, with SELinux in Enforcing the whole time
 - [11 · Network folders: NFS and autofs](11-carpetas-de-red-nfs-y-autofs.md): exporting a folder with NFS, mounting it by hand and from /etc/fstab without stopping the boot, and having autofs mount it by itself on stepping in, with an indirect map, a direct one and a wildcard for user folders
+- [12 · Scripts and scheduled tasks](12-scripts-y-tareas-programadas.md): a script with if, for and $1 that checks the disk, fails with a clear code when something is missing and leaves its line in a log, and that script running by itself with at, with cron and with a user systemd timer that does not lose runs
 
 ## License
 

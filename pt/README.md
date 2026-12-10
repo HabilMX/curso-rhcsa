@@ -47,6 +47,7 @@ Publicadas até hoje:
 - [09 · SSH com chave, copiar entre servidores e firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): uma chave ED25519 com frase secreta, scp e sftp com a soma conferida, e uma porta aberta no firewalld só para o que foi pedido, em runtime e permanente
 - [10 · SELinux sem desligá-lo](10-selinux-sin-apagarlo.md): modos, etiquetas de arquivos, processos e portas, uma regra com semanage fcontext que sobrevive ao restorecon e um booleano guardado com -P, com o SELinux em Enforcing o tempo todo
 - [11 · Pastas de rede: NFS e autofs](11-carpetas-de-red-nfs-y-autofs.md): exportar uma pasta com NFS, montá-la à mão e a partir do /etc/fstab sem travar a inicialização, e fazer o autofs montá-la sozinho ao entrar, com um mapa indireto, um direto e um curinga para pastas de usuário
+- [12 · Scripts e tarefas programadas](12-scripts-y-tareas-programadas.md): um script com if, for e $1 que confere o disco, falha com um código claro quando algo falta e deixa a sua linha num registro, e esse script rodando sozinho com at, com cron e com um timer do systemd de usuário que não perde rodadas
 
 ## Licença
 

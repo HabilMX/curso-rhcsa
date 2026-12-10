@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 11 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 12 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -1518,6 +1518,225 @@ ARGUMENTOS_CASO="11" \
 caso "R11 sin usuario"           2 "Uso: bash verifica 11 tu-usuario"       "${info11}" "$(adentro11)"
 ARGUMENTOS_CASO="11 -oProxyCommand=x" \
 caso "R11 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info11}" "$(adentro11)"
+# --- R12: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R12 cuando todo está bien: se copió de una corrida
+# real contra la máquina de prueba, tras apagarla y encenderla (las horas son de esa corrida).
+adentro12() {  # adentro12 [sed sobre la salida buena]
+  printf '%s\n' 'R12 entré' \
+    'ESTADO running' \
+    'BTIME 1796863240' \
+    'AHORA 1796863514' \
+    'MODO Enforcing' \
+    'SCRIPT archivo|ejecutable|0|1' \
+    'SIN_ARG 2|revisa-disco: faltan argumentos. Uso: revisa-disco QUIEN CARPETA...|0' \
+    'MARCA verifica-4242' \
+    'CON_ARG 0|2026-12-09 18:45:14 verifica-4242 / 13% bien|2|2026-12-09 18:45:14 verifica-4242 /home 13% bien' \
+    'DF_FALLA 1|revisa-disco: df no dio un número para /|0|' \
+    'NO_EXISTE 1|revisa-disco: no existe la carpeta /no/existe-r12' \
+    'ATD enabled|active' \
+    'AT_TRABAJOS 1' \
+    'CRON */5 * * * * /home/alumna/bin/revisa-disco cron /' \
+    'CRON_N 1' \
+    'CRON_PATH ' \
+    'CROND enabled|active' \
+    'SOBRAS ' \
+    'JOURNAL 1' \
+    'CRON_CORRIO 1796863501' \
+    'CRON_SALIDA ' \
+    'LINGER yes' \
+    'TIMER enabled|active' \
+    'CALENDARIO *-*-* *:00/5:00' \
+    'PERSISTENTE yes' \
+    'TIMER_CADA 300|' \
+    'TIPO_SERVICIO oneshot' \
+    'DISPARO 1796863514' \
+    'ORDEN /home/alumna/bin/revisa-disco timer /' \
+    'SERVICIO success|0' \
+    'TIMER_CORRIO 1796863514|Finished' \
+    'BITACORA 1796863514' \
+    'ULTIMA_at 1796862540|2026-12-09 18:29:00 at / 13% bien' \
+    'ULTIMA_cron 1796863501|2026-12-09 18:45:01 cron / 13% bien' \
+    'ULTIMA_timer 1796863514|2026-12-09 18:45:14 timer / 13% bien' \
+    'CAMBIOS /home/alumna/bin/revisa-disco:1796862493 /home/alumna/.config/systemd/user/r12-disco.service:1796862641 /home/alumna/.config/systemd/user/r12-disco.timer:1796862641 /home/alumna/.config/systemd/user/timers.target.wants/r12-disco.timer:1796862714 /var/lib/systemd/linger/alumna:1796862654 ' \
+    | sed "${1:-}"
+}
+info12="${bueno_info}
+SnapshotName-1=\"antes-r12\"
+SnapshotUUID-1=\"12\""
+cambia12() { printf '%s\n' "${info12}" | sed "$1"; }
+caso12() { ARGUMENTOS_CASO="12 alumna" caso "$@"; }
+caso12 "R12 todo bien"                0 "Lección R12: todo en verde"      "${info12}" "$(adentro12)"
+caso12 "R12 el verde recuerda lo que no mide" 0 "Ojo: el verde no dice que hayas visto la negación de SELinux" "${info12}" "$(adentro12)"
+caso12 "R12 con líneas de Windows"    0 "Lección R12: todo en verde"      "$(printf '%s\n' "${info12}" | sed 's/$/\r/')" "$(adentro12 's/$/\r/')"
+caso12 "R12 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia12 '/^SnapshotName="limpia"/d')" "$(adentro12)"
+caso12 "R12 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info12}" ""
+caso12 "R12 contesta el guion de la R11" 1 "No pude entrar por SSH"       "${info12}" "$(adentro11)"
+caso12 "R12 antes-r12 en verde"       0 "Existe la instantánea «antes-r12»" "${info12}" "$(adentro12)"
+caso12 "R12 sin antes-r12"            1 "No existe la instantánea «antes-r12»" "$(cambia12 '/antes-r12/d')" "$(adentro12)"
+caso12 "R12 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info12}" "$(adentro12)"
+caso12 "R12 sistema degradado"        1 "hay unidades que fallaron"        "${info12}" "$(adentro12 's/^ESTADO .*/ESTADO degraded/')"
+caso12 "R12 sistema sin arrancar"     1 "no terminó de arrancar en 90 segundos" "${info12}" "$(adentro12 's/^ESTADO .*/ESTADO /')"
+caso12 "R12 enforcing en verde"       0 "SELinux sigue en Enforcing"       "${info12}" "$(adentro12)"
+caso12 "R12 permissive"               1 "SELinux dice «Permissive», no Enforcing" "${info12}" "$(adentro12 's/^MODO .*/MODO Permissive/')"
+# El script: existe, se ejecuta, bash -n y sus tres corridas.
+caso12 "R12 script en verde"          0 "~/bin/revisa-disco existe y se puede ejecutar" "${info12}" "$(adentro12)"
+caso12 "R12 sin script"               1 "No encontré ~/bin/revisa-disco"   "${info12}" "$(adentro12 's/^SCRIPT .*/SCRIPT ||2|/;/^SIN_ARG/d;/^CON_ARG/d;/^NO_EXISTE/d')"
+# Sin el permiso de ejecutar no se corre (medido en rhcsa-qa con chmod u-x).
+NO_DEBE_CASO="Con argumentos buenos" \
+caso12 "R12 script sin x"             1 "no se puede ejecutar (medí: test -x)" "${info12}" "$(adentro12 's/^SCRIPT .*/SCRIPT archivo||0|1/;/^SIN_ARG/d;/^CON_ARG/d;/^NO_EXISTE/d')"
+caso12 "R12 bash -n en verde"         0 "bash -n no le ve errores de escritura" "${info12}" "$(adentro12)"
+caso12 "R12 bash -n con error"        1 "bash -n encuentra un error de escritura" "${info12}" "$(adentro12 's/^SCRIPT .*/SCRIPT archivo|ejecutable|2|1/')"
+# Con un fi de menos, cada corrida sale con 2 y el error de bash: no es tu script decidiendo (medido en alma).
+NO_DEBE_CASO="tu script falla con código 2" \
+caso12 "R12 bash -n con error no juzga las corridas" 1 "bash -n encuentra un error de escritura" "${info12}" "$(adentro12 's/^SCRIPT .*/SCRIPT archivo|ejecutable|2|1/;s/^CON_ARG .*/CON_ARG 2||0|/;s/^DF_FALLA .*/DF_FALLA 2|\/home\/alumna\/bin\/revisa-disco: line 31: `done'"'"'|0|/;s/^NO_EXISTE .*/NO_EXISTE 2|\/home\/alumna\/bin\/revisa-disco: line 31: syntax error near unexpected token `done'"'"'/')"
+# Con #!/bin/bashh en el primer renglón, timeout no lo puede arrancar y sale con 127 (medido en alma).
+NO_DEBE_CASO="tu script falla con código 127" \
+caso12 "R12 primer renglón roto"      1 "No pude ejecutar ~/bin/revisa-disco: salió con código 127 antes de empezar" "${info12}" "$(adentro12 "s/^SIN_ARG .*/SIN_ARG 127|timeout: failed to run command '\/home\/alumna\/bin\/revisa-disco': No such file or directory|0/;s/^CON_ARG .*/CON_ARG 127||0|/;s/^DF_FALLA .*/DF_FALLA 127|timeout: failed to run command '\/home\/alumna\/bin\/revisa-disco': No such file or directory|0|/;s/^NO_EXISTE .*/NO_EXISTE 127|timeout: failed to run command '\/home\/alumna\/bin\/revisa-disco': No such file or directory/")"
+# Sin BITACORA no se corre: escribiría en la bitácora de la alumna (medido en rhcsa-qa).
+NO_DEBE_CASO="Con argumentos buenos" \
+caso12 "R12 script sin BITACORA"      1 "Tu script no usa la variable BITACORA, así que no lo corrí" "${info12}" "$(adentro12 's/^SCRIPT .*/SCRIPT archivo|ejecutable|0|0/;/^SIN_ARG/d;/^CON_ARG/d;/^NO_EXISTE/d')"
+caso12 "R12 no se pudo correr"        1 "No pude correr ~/bin/revisa-disco para probarlo" "${info12}" "$(adentro12 '/^SIN_ARG/d;/^CON_ARG/d;/^NO_EXISTE/d')"
+caso12 "R12 con argumentos en verde"  0 "tu script terminó con código 0 y escribió un renglón por carpeta: «2026-12-09 18:45:14 verifica-4242 / 13% bien» y «2026-12-09 18:45:14 verifica-4242 /home 13% bien»" "${info12}" "$(adentro12)"
+caso12 "R12 con argumentos falla"     1 "tu script terminó con código 1, no 0" "${info12}" "$(adentro12 's/^CON_ARG 0|/CON_ARG 1|/')"
+caso12 "R12 con argumentos se cuelga" 1 "no terminó en 10 segundos y lo corté" "${info12}" "$(adentro12 's/^CON_ARG .*/CON_ARG 137||0/')"
+# Renglón sin fecha (medido en rhcsa-qa con date +%T): no es la forma del paso 1.
+caso12 "R12 renglón sin fecha"        1 "no un renglón «FECHA HORA verifica-4242 CARPETA N% bien» por cada carpeta" "${info12}" "$(adentro12 's/^CON_ARG .*/CON_ARG 0|18:46:29 verifica-4242 \/ 13% bien|2|18:46:29 verifica-4242 \/home 13% bien/')"
+caso12 "R12 dos renglones por carpeta" 1 "(renglones: 4)"                  "${info12}" "$(adentro12 's/^CON_ARG \(0|[^|]*\)|2|/CON_ARG \1|4|/')"
+caso12 "R12 renglón sin estado"       1 "no un renglón «FECHA HORA verifica-4242 CARPETA N% bien» por cada carpeta" "${info12}" "$(adentro12 's/^CON_ARG .*/CON_ARG 0|2026-12-09 18:45:14 verifica-4242 \/ 13%|2|2026-12-09 18:45:14 verifica-4242 \/home 13%/')"
+# Revisión externa: el for tiene que dar una vuelta por carpeta, y el QUIEN es el que recibe.
+caso12 "R12 una sola carpeta de dos"  1 "(renglones: 1), no un renglón «FECHA HORA verifica-4242 CARPETA N% bien» por cada carpeta"                  "${info12}" "$(adentro12 's/^CON_ARG \(0|[^|]*\)|2|.*/CON_ARG \1|1|/')"
+caso12 "R12 QUIEN fijo en el renglón" 1 "no un renglón «FECHA HORA verifica-4242 CARPETA N% bien»" "${info12}" "$(adentro12 '/^CON_ARG/s/verifica-4242/verifica/g')"
+# Revisión externa: si df falla, el script no anota un uso que no midió (medido en rhcsa-qa).
+caso12 "R12 df falla en verde"        0 "Cuando df falla, tu script falla con código 1, no anota nada y lo dice: «revisa-disco: df no dio un número para /»" "${info12}" "$(adentro12)"
+caso12 "R12 df falla y anota bien"    1 "Cuando df falla, tu script terminó con código «0» y anotó «2026-12-09 18:45:14 verifica-4242 / % bien»" "${info12}" "$(adentro12 's#^DF_FALLA .*#DF_FALLA 0||1|2026-12-09 18:45:14 verifica-4242 / % bien#')"
+caso12 "R12 df falla sin mensaje"     1 "pero no dijo nada por la salida de errores (medí: lo corrí con un df que falla" "${info12}" "$(adentro12 's/^DF_FALLA .*/DF_FALLA 1||0|/')"
+caso12 "R12 df falla y anota antes"   1 "pero antes anotó «2026-12-09 18:45:14 verifica-4242 / % bien»" "${info12}" "$(adentro12 's#^DF_FALLA .*#DF_FALLA 1|revisa-disco: df no dio un número para /|1|2026-12-09 18:45:14 verifica-4242 / % bien#')"
+caso12 "R12 sin argumentos en verde"  0 "Sin argumentos, tu script falla con código 2 y lo dice" "${info12}" "$(adentro12)"
+caso12 "R12 sin argumentos da 0"      1 "Sin argumentos, tu script terminó con código «0»" "${info12}" "$(adentro12 's/^SIN_ARG .*/SIN_ARG 0||0/')"
+caso12 "R12 sin argumentos sin mensaje" 1 "pero no dijo nada por la salida de errores (medí: lo corrí sin argumentos)" "${info12}" "$(adentro12 's/^SIN_ARG .*/SIN_ARG 2||0/')"
+caso12 "R12 sin argumentos escribe"   1 "pero antes escribió en la bitácora" "${info12}" "$(adentro12 's/^SIN_ARG \(.*\)|0$/SIN_ARG \1|1/')"
+caso12 "R12 sin argumentos se cuelga" 1 "Sin argumentos, tu script no terminó en 10 segundos" "${info12}" "$(adentro12 's/^SIN_ARG .*/SIN_ARG 137||0/')"
+caso12 "R12 carpeta que no existe en verde" 0 "Con una carpeta que no existe, tu script falla con código 1 y lo dice" "${info12}" "$(adentro12)"
+caso12 "R12 carpeta que no existe da 0" 1 "Con una carpeta que no existe, tu script terminó con código «0»" "${info12}" "$(adentro12 's/^NO_EXISTE .*/NO_EXISTE 0|/')"
+caso12 "R12 carpeta que no existe sin mensaje" 1 "pero no dijo nada por la salida de errores (medí: lo corrí con /no/existe-r12)" "${info12}" "$(adentro12 's/^NO_EXISTE .*/NO_EXISTE 1|/')"
+caso12 "R12 carpeta que no existe se cuelga" 1 "Con una carpeta que no existe, tu script no terminó en 10 segundos" "${info12}" "$(adentro12 's/^NO_EXISTE .*/NO_EXISTE 137|/')"
+# at
+caso12 "R12 atd en verde"             0 "atd arranca solo y está encendido" "${info12}" "$(adentro12)"
+caso12 "R12 atd apagado"              1 "atd dice «disabled|inactive»"     "${info12}" "$(adentro12 's/^ATD .*/ATD disabled|inactive/')"
+caso12 "R12 at en verde"              0 "atd corrió 1 trabajo(s) tuyo(s), y en la bitácora está su renglón" "${info12}" "$(adentro12)"
+caso12 "R12 at nunca corrió"          1 "En el journal no hay ningún trabajo de at" "${info12}" "$(adentro12 's/^AT_TRABAJOS .*/AT_TRABAJOS 0/')"
+caso12 "R12 at sin renglón"           1 "no hay un renglón de «at»"        "${info12}" "$(adentro12 's/^ULTIMA_at .*/ULTIMA_at |/')"
+caso12 "R12 journal que no se lee"    1 "No puedo leer el journal del sistema" "${info12}" "$(adentro12 's/^JOURNAL .*/JOURNAL 0/;s/^AT_TRABAJOS .*/AT_TRABAJOS 0/;s/^CRON_CORRIO .*/CRON_CORRIO /')"
+# Sin leer el journal del sistema no hay CMD de cron: no se dice que corrió (aunque la bitácora tenga su renglón).
+NO_DEBE_CASO="En este arranque cron corrió tu script" \
+caso12 "R12 sin journal no presume cron" 1 "No puedo leer el journal del sistema" "${info12}" "$(adentro12 's/^JOURNAL .*/JOURNAL 0/;s/^AT_TRABAJOS .*/AT_TRABAJOS 0/;s/^CRON_CORRIO .*/CRON_CORRIO /')"
+# cron
+caso12 "R12 crontab en verde"         0 "Tu crontab corre revisa-disco con su ruta completa" "${info12}" "$(adentro12)"
+caso12 "R12 crontab con \$HOME"       0 "Tu crontab corre revisa-disco con su ruta completa" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * $HOME/bin/revisa-disco cron /#')"
+caso12 "R12 sin crontab"              1 "Tu crontab no tiene un renglón con revisa-disco" "${info12}" "$(adentro12 's/^CRON .*/CRON /')"
+# Sin la ruta completa, cron no lo encuentra (medido en rhcsa-qa: «orden no encontrada»).
+caso12 "R12 crontab sin ruta"         1 "sin su ruta completa"             "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco cron /#')"
+caso12 "R12 crontab con otro QUIEN"   1 "con QUIEN «a-mano», no «cron»"    "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * /home/alumna/bin/revisa-disco a-mano /#')"
+# La otra cura del paso 3: el crontab define su PATH con ~/bin escrito completo (medido en rhcsa-qa:
+# cron lo corrió sin CMDOUT). Antes salía rojo, «su PATH es /usr/bin:/bin…», y la misma corrida lo desmentía.
+caso12 "R12 crontab con PATH propio"  0 "antes define PATH=/home/alumna/bin:/usr/bin:/bin, con /home/alumna/bin" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco cron /#;s#^CRON_PATH .*#CRON_PATH /home/alumna/bin:/usr/bin:/bin#')"
+caso12 "R12 crontab con PATH propio y otro QUIEN" 1 "Tu crontab corre revisa-disco con QUIEN «a-mano»" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco a-mano /#;s#^CRON_PATH .*#CRON_PATH /home/alumna/bin:/usr/bin:/bin#')"
+NO_DEBE_CASO="su PATH es /usr/bin:/bin:/usr/sbin:/sbin" \
+caso12 "R12 crontab con PATH sin ~/bin" 1 "el PATH que define, «/usr/bin:/bin», no tiene /home/alumna/bin" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco cron /#;s#^CRON_PATH .*#CRON_PATH /usr/bin:/bin#')"
+caso12 "R12 crontab incompleto"       1 "no tiene los cinco campos de la hora" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * /home/alumna/bin/revisa-disco#')"
+# Revisión externa: una sola tarea, no más seguido que cada 5 minutos, y la de ~/bin (medido en rhcsa-qa).
+NO_DEBE_CASO="Tu crontab corre revisa-disco con su ruta completa" \
+caso12 "R12 dos tareas de cron"       1 "Tu crontab tiene 2 tareas activas que llaman a revisa-disco" "${info12}" "$(adentro12 's/^CRON_N .*/CRON_N 2/')"
+caso12 "R12 cron cada minuto"         1 "con el minuto «*»: más seguido que cada cinco minutos" "${info12}" "$(adentro12 's#^CRON .*#CRON * * * * * /home/alumna/bin/revisa-disco cron /#')"
+caso12 "R12 cron con el rango 0-59"   1 "con el minuto «0-59»: más seguido que cada cinco minutos" "${info12}" "$(adentro12 's#^CRON .*#CRON 0-59 * * * * /home/alumna/bin/revisa-disco cron /#')"
+caso12 "R12 cron 0-59/5 en verde"     0 "Tu crontab corre revisa-disco con su ruta completa: «0-59/5 * * * *" "${info12}" "$(adentro12 's#^CRON .*#CRON 0-59/5 * * * * /home/alumna/bin/revisa-disco cron /#')"
+caso12 "R12 cron con otra ruta"       1 "no el script de tu ~/bin, /home/alumna/bin/revisa-disco" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * /home/alumna/otro/revisa-disco cron /#')"
+# cronie acepta «~» (un minuto al azar en un rango): 0~0,1~1 corre en los minutos 0 y 1 (medido en rhcsa-qa).
+caso12 "R12 cron con un minuto que no sé leer" 1 "No sé leer el minuto «0~0,1~1» de tu crontab" "${info12}" "$(adentro12 's#^CRON .*#CRON 0~0,1~1 * * * * /home/alumna/bin/revisa-disco cron /#')"
+caso12 "R12 cron con lista de minutos en verde" 0 "Tu crontab corre revisa-disco con su ruta completa: «0,5,10,15,20,25,30,35,40,45,50,55 * * * *" "${info12}" "$(adentro12 's#^CRON .*#CRON 0,5,10,15,20,25,30,35,40,45,50,55 * * * * /home/alumna/bin/revisa-disco cron /#')"
+# Con 2>/dev/null, cada corrida falla sin CMDOUT y el renglón de / sí se escribe (medido en rhcsa-qa).
+caso12 "R12 cron manda su salida a otra parte" 1 "Tu crontab manda a otra parte lo que dice revisa-disco" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * /home/alumna/bin/revisa-disco cron / /noexiste 2>/dev/null#')"
+# Un * del renglón no se convierte en nombres de archivo al partirlo (set -f).
+caso12 "R12 crontab: los * no se expanden" 0 "«*/5 * * * * /home/alumna/bin/revisa-disco cron /»" "${info12}" "$(adentro12)"
+caso12 "R12 crond apagado"            1 "crond dice «enabled|inactive»"    "${info12}" "$(adentro12 's/^CROND .*/CROND enabled|inactive/')"
+caso12 "R12 sin sobras en verde"      0 "No quedaron los de prueba"        "${info12}" "$(adentro12)"
+caso12 "R12 quedó /etc/cron.d/r12"    1 "Quedaron archivos de prueba: /etc/cron.d/r12" "${info12}" "$(adentro12 's#^SOBRAS .*#SOBRAS /etc/cron.d/r12 #')"
+caso12 "R12 quedó la unidad de sistema" 1 "Quedaron archivos de prueba: /etc/systemd/system/r12-disco.service" "${info12}" "$(adentro12 's#^SOBRAS .*#SOBRAS /etc/systemd/system/r12-disco.service #')"
+caso12 "R12 cron corrió en verde"     0 "En este arranque cron corrió tu script" "${info12}" "$(adentro12)"
+# Recién arrancada, cron todavía no corre: se dice cuánto lleva (medido en rhcsa-qa, 21 segundos).
+caso12 "R12 cron todavía no corre"    1 "Arrancó hace 274 segundos y tu crontab corre cada 5 minutos" "${info12}" "$(adentro12 's/^CRON_CORRIO .*/CRON_CORRIO /')"
+caso12 "R12 cron nunca corrió"        1 "cron no ha corrido revisa-disco cron ni una vez en este arranque" "${info12}" "$(adentro12 's/^CRON_CORRIO .*/CRON_CORRIO /;s/^AHORA .*/AHORA 1796864240/')"
+# cron corrió, pero el script no pudo escribir (bitácora sin permiso de escribir, medido en rhcsa-qa).
+caso12 "R12 cron corrió sin renglón"  1 "cron corrió revisa-disco cron, pero en ~/r12/bitacora.txt no hay un renglón de «cron»" "${info12}" "$(adentro12 's/^ULTIMA_cron .*/ULTIMA_cron 1796863201|2026-12-09 18:40:01 cron \/ 13% bien/')"
+# cron corrió el script y el script se quejó en cada corrida: su CMDOUT (medido en rhcsa-qa con /noexiste).
+caso12 "R12 cron corrió y el script se quejó" 1 "tu script dijo: «revisa-disco: no existe la carpeta /noexiste»" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * /home/alumna/bin/revisa-disco cron / /noexiste#;s#^CRON_SALIDA .*#CRON_SALIDA revisa-disco: no existe la carpeta /noexiste#')"
+caso12 "R12 hora de arranque ilegible" 1 "No pude leer la hora del arranque" "${info12}" "$(adentro12 's/^BTIME .*/BTIME /')"
+# El timer de usuario
+caso12 "R12 linger en verde"          0 "Linger está encendido para alumna" "${info12}" "$(adentro12)"
+# Sin linger, su archivo no existe: no se pide su fecha (medido en rhcsa-qa con disable-linger).
+NO_DEBE_CASO="No pude leer la fecha de cambio" \
+caso12 "R12 sin linger"               1 "Linger dice «no» para alumna"     "${info12}" "$(adentro12 's/^LINGER .*/LINGER no/;s# /var/lib/systemd/linger/alumna:[0-9]*##')"
+NO_DEBE_CASO="a la habilitación del timer y a linger" \
+caso12 "R12 sin linger no presume su fecha" 1 "y a la habilitación del timer (medí: btime contra su ctime; linger está apagado)" "${info12}" "$(adentro12 's/^LINGER .*/LINGER no/;s# /var/lib/systemd/linger/alumna:[0-9]*##')"
+caso12 "R12 timer en verde"           0 "r12-disco.timer está habilitado y activo" "${info12}" "$(adentro12)"
+caso12 "R12 timer deshabilitado"      1 "r12-disco.timer dice «disabled|inactive»" "${info12}" "$(adentro12 's/^TIMER .*/TIMER disabled|inactive/')"
+caso12 "R12 sin hablar con systemd de usuario" 1 "No pude hablar con tu systemd de usuario" "${info12}" "$(adentro12 's/^TIMER .*/TIMER Failed to connect to user scope bus via local transport: Connection refused|/')"
+# Así queda tras systemd-analyze --user verify (medido en rhcsa-qa): salir y entrar no lo arregla.
+NO_DEBE_CASO="sal y vuelve a entrar" \
+caso12 "R12 sin bus: reiniciar user@, no salir y entrar" 1 "sudo systemctl restart user@\$(id -u).service y vuelve a correr el verifica" "${info12}" "$(adentro12 's/^TIMER .*/TIMER Failed to connect to user scope bus via local transport: Connection refused|/;s/^SERVICIO .*/SERVICIO |/')"
+# Sin hablar con systemd no hay Result: no se dice que la corrida falló (el journal decía Finished).
+NO_DEBE_CASO="falló" \
+caso12 "R12 sin bus no juzga la corrida" 1 "No pude hablar con tu systemd de usuario" "${info12}" "$(adentro12 's/^TIMER .*/TIMER Failed to connect to user scope bus via local transport: Connection refused|/;s/^SERVICIO .*/SERVICIO |/')"
+NO_DEBE_CASO="falló" \
+caso12 "R12 corrida sin Result legible" 1 "pero no pude leer cómo terminó" "${info12}" "$(adentro12 's/^SERVICIO .*/SERVICIO |/')"
+caso12 "R12 calendario en verde"      0 "tiene OnCalendar=*-*-* *:00/5:00 y Persistent=true" "${info12}" "$(adentro12)"
+caso12 "R12 sin Persistent"           1 "pero Persistent dice «no»"        "${info12}" "$(adentro12 's/^PERSISTENTE .*/PERSISTENTE no/')"
+caso12 "R12 sin OnCalendar"           1 "no tiene un OnCalendar="          "${info12}" "$(adentro12 's/^CALENDARIO .*/CALENDARIO /;s/^TIMER_CADA .*/TIMER_CADA |/')"
+caso12 "R12 timer cada 5 minutos en verde" 0 "y entre dos corridas pasan al menos 300 segundos" "${info12}" "$(adentro12)"
+caso12 "R12 timer cada minuto"        1 "r12-disco.timer corre cada 60 segundos (OnCalendar=*-*-* *:*:00): más seguido que cada cinco minutos" "${info12}" "$(adentro12 's/^CALENDARIO .*/CALENDARIO *-*-* *:*:00/;s/^TIMER_CADA .*/TIMER_CADA 60|/')"
+caso12 "R12 timer con OnUnitActiveSec" 1 "La R12 lo programa solo con OnCalendar=" "${info12}" "$(adentro12 's/^TIMER_CADA .*/TIMER_CADA 300|{ OnUnitActiveUSec=10s ; next_elapse=5min 29.841762s }/')"
+caso12 "R12 orden del servicio en verde" 0 "r12-disco.service corre /home/alumna/bin/revisa-disco timer /" "${info12}" "$(adentro12)"
+caso12 "R12 servicio con otro QUIEN"  1 "no /home/alumna/bin/revisa-disco timer" "${info12}" "$(adentro12 's#^ORDEN .*#ORDEN /home/alumna/bin/revisa-disco otro /#')"
+caso12 "R12 servicio de otra cuenta"  1 "no /home/alumna/bin/revisa-disco timer" "${info12}" "$(adentro12 's#^ORDEN .*#ORDEN /home/ana/bin/revisa-disco timer /#')"
+caso12 "R12 timer corrió en verde"    0 "En este arranque el timer corrió tu script sin falla" "${info12}" "$(adentro12)"
+# La bitácora sin permiso de escribir: el servicio falla (medido en rhcsa-qa).
+caso12 "R12 timer falló"              1 "La última corrida de r12-disco.service en este arranque falló" "${info12}" "$(adentro12 's/^TIMER_CORRIO .*/TIMER_CORRIO 1796863514|Failed/;s/^SERVICIO .*/SERVICIO exit-code|1/')"
+caso12 "R12 timer sin correr todavía" 1 "En este arranque r12-disco.service todavía no ha corrido" "${info12}" "$(adentro12 's/^TIMER_CORRIO .*/TIMER_CORRIO /')"
+caso12 "R12 timer nunca corrió"       1 "r12-disco.service no ha corrido ni una vez en este arranque" "${info12}" "$(adentro12 's/^TIMER_CORRIO .*/TIMER_CORRIO /;s/^AHORA .*/AHORA 1796864240/')"
+# Sin Type=oneshot el journal dice Started y Deactivated, no Finished: no es que no haya corrido.
+NO_DEBE_CASO="¿Linger?" \
+caso12 "R12 servicio sin oneshot"     1 "r12-disco.service tiene Type=«simple», no oneshot" "${info12}" "$(adentro12 's/^TIPO_SERVICIO .*/TIPO_SERVICIO simple/;s/^TIMER_CORRIO .*/TIMER_CORRIO /;s/^AHORA .*/AHORA 1796864240/')"
+caso12 "R12 servicio arrancado a mano" 1 "pero r12-disco.timer no lo ha disparado" "${info12}" "$(adentro12 's/^DISPARO .*/DISPARO 1796862907/')"
+caso12 "R12 disparo del timer en verde" 0 "LastTriggerUSec del timer" "${info12}" "$(adentro12)"
+caso12 "R12 timer sin renglón nuevo"  1 "no hay un renglón de «timer» con hora posterior al arranque" "${info12}" "$(adentro12 's/^ULTIMA_timer .*/ULTIMA_timer 1796862907|2026-12-09 18:35:07 timer \/ 13% bien/')"
+# Reiniciaste después de los cambios
+caso12 "R12 reinicio en verde"        0 "Reiniciaste después del último cambio al script" "${info12}" "$(adentro12)"
+caso12 "R12 script cambiado sin reiniciar" 1 "Cambió después del arranque de hoy: /home/alumna/bin/revisa-disco" "${info12}" "$(adentro12 's#revisa-disco:[0-9]*#revisa-disco:1796863400#')"
+caso12 "R12 timer cambiado sin reiniciar" 1 "Cambió después del arranque de hoy: /home/alumna/.config/systemd/user/r12-disco.timer" "${info12}" "$(adentro12 's#user/r12-disco.timer:[0-9]*#user/r12-disco.timer:1796863400#')"
+caso12 "R12 sin la unidad del timer"  1 "No pude leer la fecha de cambio de: /home/alumna/.config/systemd/user/r12-disco.timer" "${info12}" "$(adentro12 's# /home/alumna/.config/systemd/user/r12-disco.timer:[0-9]*##')"
+caso12 "R12 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info12}" "$(adentro12 's/^CAMBIOS .*/CAMBIOS /')"
+BASH_CASO=/bin/bash \
+caso12 "R12 todo bien en /bin/bash"   0 "Lección R12: todo en verde"      "${info12}" "$(adentro12)"
+BASH_CASO=/bin/bash \
+caso12 "R12 crontab sin ruta en /bin/bash" 1 "sin su ruta completa"        "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco cron /#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 cron se quejó en /bin/bash" 1 "tu script dijo: «revisa-disco: no existe la carpeta /noexiste»" "${info12}" "$(adentro12 's#^CRON_SALIDA .*#CRON_SALIDA revisa-disco: no existe la carpeta /noexiste#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 crontab con PATH propio en /bin/bash" 0 "antes define PATH=/home/alumna/bin:/usr/bin:/bin" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * revisa-disco cron /#;s#^CRON_PATH .*#CRON_PATH /home/alumna/bin:/usr/bin:/bin#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 cron 0-59 en /bin/bash"   1 "con el minuto «0-59»: más seguido que cada cinco minutos" "${info12}" "$(adentro12 's#^CRON .*#CRON 0-59 * * * * /home/alumna/bin/revisa-disco cron /#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 dos tareas de cron en /bin/bash" 1 "Tu crontab tiene 2 tareas activas" "${info12}" "$(adentro12 's/^CRON_N .*/CRON_N 2/')"
+BASH_CASO=/bin/bash \
+caso12 "R12 cron con tubería en /bin/bash" 1 "Tu crontab manda a otra parte lo que dice revisa-disco" "${info12}" "$(adentro12 's#^CRON .*#CRON */5 * * * * /home/alumna/bin/revisa-disco cron / 2>\&1 | logger#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 df falla y anota bien en /bin/bash" 1 "Cuando df falla, tu script terminó con código «0»" "${info12}" "$(adentro12 's#^DF_FALLA .*#DF_FALLA 0||1|2026-12-09 18:45:14 verifica-4242 / % bien#')"
+BASH_CASO=/bin/bash \
+caso12 "R12 timer falló en /bin/bash" 1 "La última corrida de r12-disco.service en este arranque falló" "${info12}" "$(adentro12 's/^TIMER_CORRIO .*/TIMER_CORRIO 1796863514|Failed/;s/^SERVICIO .*/SERVICIO exit-code|1/')"
+ARGUMENTOS_CASO="12" \
+caso "R12 sin usuario"           2 "Uso: bash verifica 12 tu-usuario"       "${info12}" "$(adentro12)"
+ARGUMENTOS_CASO="12 -oProxyCommand=x" \
+caso "R12 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info12}" "$(adentro12)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -1525,5 +1744,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 902 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 1022 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

@@ -14,11 +14,15 @@
 #   bash verifica 09 tu-usuario     (lección R09)
 #   bash verifica 10 tu-usuario     (lección R10)
 #   bash verifica 11 tu-usuario     (lección R11)
+#   bash verifica 12 tu-usuario     (lección R12)
 #
 # Solo lee: no cambia tu configuración ni tus archivos, ni en tu computadora ni en la máquina
 # virtual. Una excepción, en la R09: para comparar tu llave privada con tu .pub, crea un enlace
 # a la privada en una carpeta temporal y borra los dos al terminar (no copia la llave; en
-# Windows no lo hace). Lo que sí queda son los registros de las entradas:
+# Windows no lo hace). Otra, en la R12: corre tu script ~/bin/revisa-disco cuatro veces dentro de
+# la máquina virtual (sin argumentos, con dos carpetas buenas, con un df que falla y con una
+# carpeta que no existe) para ver que acierta y que falla donde debe; lo que escribe va a una bitácora temporal (BITACORA=…) que se
+# borra al terminar, no a la tuya. Lo que sí queda son los registros de las entradas:
 # cada entrada por SSH, y en la R02 también el su de root, deja un evento de autenticación
 # en las bitácoras del servidor, como cualquier entrada (y uno de falla si la contraseña va
 # mal). Para mirar adentro entra por SSH (te pide tu contraseña) y lee, sin sudo;
@@ -113,6 +117,19 @@
 #        su tiempo. Cada lectura por NFS se corta a los 10 segundos. Al final, que reiniciaste
 #        después de cambiar los archivos (su ctime contra el arranque). Las reglas de firewalld
 #        no las lee: firewall-cmd pide sudo.
+#   R12: la instantánea antes-r12, que el sistema terminó de arrancar, SELinux en enforcing, tu
+#        script ~/bin/revisa-disco (existe, se puede ejecutar, bash -n no le ve errores, y corrido
+#        de verdad: 0 con dos carpetas buenas y distinto de 0 sin argumentos, con un df que falla
+#        o con una carpeta que no existe), atd encendido y en el journal un trabajo de at tuyo, el
+#        renglón de tu crontab (crontab -l) con la ruta completa o un PATH= propio, no más seguido
+#        que cada cinco minutos, que cron lo corrió en este arranque (journal), el timer de
+#        usuario r12-disco.timer habilitado y activo, no más seguido que cada cinco minutos, con
+#        Type=oneshot y Persistent, linger encendido
+#        (loginctl), la última corrida de r12-disco.service sin falla en este arranque (journal de
+#        tu usuario), los renglones de at, cron y timer en ~/r12/bitacora.txt (los de cron y del
+#        timer, con hora posterior al arranque) y que reiniciaste después de cambiar el script y
+#        las unidades. El crontab de otros usuarios (/var/spool/cron) no lo lee: pide sudo; de
+#        /etc/cron.d solo mira que no haya quedado el archivo de prueba /etc/cron.d/r12.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -2973,6 +2990,382 @@ verifica_11() {
   fi
 }
 
+# R12: el menor salto, en minutos, entre dos corridas que pide el campo de los minutos de cron
+# («*/5» da 5; «*», «0-59» o «0,1» dan 1). Vacío si no lo entiende.
+salto_de_minutos() {
+  printf '%s\n' "$1" | awk -F, '{
+    for (i = 1; i <= NF; i++) {
+      r = $i; paso = 1; a = ""
+      if (index(r, "/")) { paso = substr(r, index(r, "/") + 1); r = substr(r, 1, index(r, "/") - 1) }
+      if (r == "*") { a = 0; b = 59 }
+      else if (r ~ /^[0-9]+-[0-9]+$/) { a = substr(r, 1, index(r, "-") - 1); b = substr(r, index(r, "-") + 1) }
+      else if (r ~ /^[0-9]+$/) { a = r; b = (index($i, "/") ? 59 : r) }
+      if (a == "" || paso !~ /^[0-9]+$/ || paso + 0 < 1) exit 1
+      for (m = a + 0; m <= b + 0 && m <= 59; m += paso) hay[m] = 1
+    }
+    for (m = 0; m < 60; m++) if (m in hay) { if (n++) { if (m - ant < menor) menor = m - ant } else { prim = m; menor = 60 } ant = m }
+    if (n) { if (prim + 60 - ant < menor) menor = prim + 60 - ant; print menor }
+  }'
+}
+# R12: ¿es un renglón de la bitácora con la forma del script? «AAAA-MM-DD HH:MM:SS QUIEN CARPETA N% estado»
+renglon_de_bitacora() {
+  printf '%s\n' "$1" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} ${2} [^ ]+ [0-9]+% (bien|ALERTA)\$"
+}
+verifica_12() {
+  local usuario="${1:-}" foto btime ahora c ruta cambio faltan script sin con mal linea crontab_l campos orden
+  local timer servicio corrio cuando ultima hora quien espera cron_path salida sin_bus="" marca segunda df_falla n
+  local cada tipo disparo
+
+  revisar_usuario 12 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  nota_verde="Ojo: el verde no dice que hayas visto la negación de SELinux del paso 4 (ausearch pide sudo) ni que hayas usado atq y atrm, que no dejan rastro: son tus casillas"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r12' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r12» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r12"
+  fi
+
+  # El guion lee, salvo una cosa: corre tu script cuatro veces con BITACORA apuntando a un archivo
+  # temporal, que borra al terminar. Si tu script no usa BITACORA, no lo corre (escribiría en la tuya).
+  # Las corridas del script y las consultas al journal y a tu systemd llevan timeout: un script
+  # que no termina, o un journal lento, no cuelgan al verifica. (La sesión SSH entera no lo lleva.)
+  entrar "${usuario}" R12 \
+    'echo "R12 entré"
+     export LC_ALL=C
+     cd "$HOME" 2>/dev/null
+     u=$(id -un); s="$HOME/bin/revisa-disco"; b="$HOME/r12/bitacora.txt"
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "AHORA $(date +%s)"
+     echo "MODO $(getenforce 2>/dev/null)"
+     echo "SCRIPT $(test -f "$s" && echo archivo)|$(test -x "$s" && echo ejecutable)|$(bash -n "$s" >/dev/null 2>&1; echo $?)|$(grep -v "^[[:space:]]*#" "$s" 2>/dev/null | grep -c BITACORA)"
+     t=$(mktemp -d 2>/dev/null)
+     if [ -n "$t" ] && [ -x "$s" ] && grep -v "^[[:space:]]*#" "$s" 2>/dev/null | grep -q BITACORA; then
+       BITACORA="$t/b.txt" timeout -s KILL 10 "$s" </dev/null >/dev/null 2>"$t/e"; r=$?
+       echo "SIN_ARG $r|$(head -n 1 "$t/e")|$(cat "$t/b.txt" 2>/dev/null | wc -l)"
+       rm -f "$t/b.txt"
+       # Dos carpetas buenas y un QUIEN que cambia en cada corrida: un renglón por carpeta, con él.
+       m="verifica-$$"; echo "MARCA $m"
+       BITACORA="$t/b.txt" timeout -s KILL 10 "$s" "$m" / /home </dev/null >/dev/null 2>"$t/e"; r=$?
+       echo "CON_ARG $r|$(sed -n 1p "$t/b.txt" 2>/dev/null)|$(cat "$t/b.txt" 2>/dev/null | wc -l)|$(sed -n 2p "$t/b.txt" 2>/dev/null)"
+       rm -f "$t/b.txt"
+       # Un df que falla, primero en el PATH: tu script no debe anotar un uso que no midió.
+       mkdir -p "$t/bin" && printf "#!/bin/sh\necho \"df: simulado por el verifica\" >&2\nexit 1\n" > "$t/bin/df" && chmod u+x "$t/bin/df"
+       PATH="$t/bin:$PATH" BITACORA="$t/b.txt" timeout -s KILL 10 "$s" "$m" / </dev/null >/dev/null 2>"$t/e"; r=$?
+       echo "DF_FALLA $r|$(grep -v "^df: " "$t/e" | tail -n 1)|$(cat "$t/b.txt" 2>/dev/null | wc -l)|$(tail -n 1 "$t/b.txt" 2>/dev/null)"
+       rm -f "$t/b.txt"
+       BITACORA="$t/b.txt" timeout -s KILL 10 "$s" verifica /no/existe-r12 </dev/null >/dev/null 2>"$t/e"; r=$?
+       echo "NO_EXISTE $r|$(head -n 1 "$t/e")"
+     fi
+     [ -n "$t" ] && rm -rf "$t"
+     echo "ATD $(systemctl is-enabled atd 2>/dev/null)|$(systemctl is-active atd 2>/dev/null)"
+     echo "AT_TRABAJOS $(timeout 20 journalctl -q -t atd -o cat 2>/dev/null | grep -c "for user .$u. ")"
+     echo "CRON $(crontab -l 2>/dev/null | grep -v "^[[:space:]]*#" | grep "revisa-disco" | head -n 1)"
+     # Cuántas tareas activas llaman a revisa-disco: sin comentarios ni ajustes como PATH=.
+     echo "CRON_N $(crontab -l 2>/dev/null | grep -v "^[[:space:]]*#" | grep -v "^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=" | grep -c "revisa-disco")"
+     # El PATH= que tu crontab define antes de ese renglón, sin comillas (vacío si no define uno).
+     echo "CRON_PATH $(crontab -l 2>/dev/null | awk "/^[[:space:]]*#/ { next }
+       /^[[:space:]]*PATH[[:space:]]*=/ { p = \$0; sub(/^[^=]*=[[:space:]]*/, \"\", p); sub(/[[:space:]]+\$/, \"\", p); gsub(/[\"\\047]/, \"\", p) }
+       /revisa-disco/ { print p; exit }")"
+     echo "CROND $(systemctl is-enabled crond 2>/dev/null)|$(systemctl is-active crond 2>/dev/null)"
+     echo "SOBRAS $(ls -d /etc/cron.d/r12 /etc/systemd/system/r12-disco.service /etc/systemd/system/r12-disco.timer 2>/dev/null | tr "\n" " ")"
+     echo "JOURNAL $(timeout 20 journalctl -b -q -n 1 _PID=1 -o cat 2>/dev/null | wc -l)"
+     echo "CRON_CORRIO $(timeout 20 journalctl -b -q -t CROND -o short-unix 2>/dev/null | grep "($u) CMD (.*revisa-disco cron" | tail -n 1 | cut -d" " -f1 | cut -d. -f1)"
+     # Lo que escribió en pantalla (CMDOUT) la última corrida terminada de revisa-disco cron: cron
+     # lo anota con el número del proceso que la vigila, el mismo de su CMDEND. Vacío si no dijo nada.
+     echo "CRON_SALIDA $(timeout 20 journalctl -b -q -t CROND -o short-unix 2>/dev/null | awk -v u="($u)" "
+       { p = \$3; gsub(/[^0-9]/, \"\", p) }
+       index(\$0, u \" CMDOUT (\") { t = substr(\$0, index(\$0, u \" CMDOUT (\") + length(u) + 9); sub(/\\)\$/, \"\", t); if (!(p in sal)) sal[p] = t; next }
+       index(\$0, u \" CMDEND (\") { if (\$0 ~ /revisa-disco cron/) ultima = sal[p]; delete sal[p] }
+       END { print ultima }")"
+     echo "LINGER $(loginctl show-user "$u" -p Linger --value 2>/dev/null)"
+     echo "TIMER $(timeout 10 systemctl --user is-enabled r12-disco.timer 2>&1 | head -n 1)|$(timeout 10 systemctl --user is-active r12-disco.timer 2>/dev/null)"
+     echo "CALENDARIO $(timeout 10 systemctl --user show -p TimersCalendar --value r12-disco.timer 2>/dev/null | sed -n "s/.*OnCalendar=\([^;]*\) ;.*/\1/p" | head -n 1)"
+     echo "PERSISTENTE $(timeout 10 systemctl --user show -p Persistent --value r12-disco.timer 2>/dev/null)"
+     # Cada cuántos segundos corre, a lo más: el menor salto entre las próximas 13 corridas de todos
+     # sus OnCalendar= juntos (systemd-analyze calendar, en UTC); y sus disparadores de otro tipo.
+     echo "TIMER_CADA $(timeout 10 systemctl --user show -p TimersCalendar --value r12-disco.timer 2>/dev/null | grep -o "OnCalendar=[^;]*" | sed "s/^OnCalendar=//;s/ *\$//" | while IFS= read -r c; do TZ=UTC timeout 10 systemd-analyze calendar --iterations=13 "$c" 2>/dev/null | sed -n "s/^ *\(Next elapse\|Iteration #[0-9]*\): //p"; done | while IFS= read -r d; do date -u -d "$d" +%s 2>/dev/null; done | sort -n | awk "NR > 1 && (m == \"\" || \$1 - p < m) { m = \$1 - p } { p = \$1 } END { print m }")|$(timeout 10 systemctl --user show -p TimersMonotonic --value r12-disco.timer 2>/dev/null)"
+     echo "TIPO_SERVICIO $(timeout 10 systemctl --user show -p Type --value r12-disco.service 2>/dev/null)"
+     # Cuándo lo disparó el timer por última vez, en segundos (systemctl da la hora; en UTC, date la lee).
+     echo "DISPARO $(d=$(TZ=UTC timeout 10 systemctl --user show -p LastTriggerUSec --value r12-disco.timer 2>/dev/null); [ -n "$d" ] && date -u -d "$d" +%s 2>/dev/null)"
+     echo "ORDEN $(timeout 10 systemctl --user show -p ExecStart --value r12-disco.service 2>/dev/null | sed -n "s/.*argv\[\]=\([^;]*\) ;.*/\1/p" | head -n 1)"
+     echo "SERVICIO $(timeout 10 systemctl --user show -p Result --value r12-disco.service 2>/dev/null)|$(timeout 10 systemctl --user show -p ExecMainStatus --value r12-disco.service 2>/dev/null)"
+     echo "TIMER_CORRIO $(timeout 20 journalctl --user -b -q -u r12-disco.service -o short-unix 2>/dev/null | grep -E " (Finished|Failed to start) r12-disco.service" | tail -n 1 | awk "{print \$1 \"|\" \$4}" | sed "s/^\([0-9]*\)\.[0-9]*|/\1|/")"
+     echo "BITACORA $(stat -c %Z "$b" 2>/dev/null)"
+     for q in at cron timer; do
+       l=$(awk -v q="$q" "\$3 == q" "$b" 2>/dev/null | tail -n 1)
+       echo "ULTIMA_$q $(date -d "$(printf "%s\n" "$l" | cut -d" " -f1,2)" +%s 2>/dev/null)|$l"
+     done
+     echo "CAMBIOS $(stat -c "%n:%Z" "$s" "$HOME/.config/systemd/user/r12-disco.service" "$HOME/.config/systemd/user/r12-disco.timer" "$HOME/.config/systemd/user/timers.target.wants/r12-disco.timer" "/var/lib/systemd/linger/$u" 2>/dev/null | tr "\n" " ")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) no "El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). Míralas con systemctl --failed" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait)" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME); ahora=$(renglon AHORA)
+  if [ "$(renglon MODO)" = "Enforcing" ]; then
+    si "SELinux sigue en Enforcing, como lo dejó la R10 (medí: getenforce)"
+  else
+    no "SELinux dice «$(renglon MODO)», no Enforcing (medí: getenforce). La R12 no lo toca: regrésalo como en la R10"
+  fi
+
+  # --- R12.1 · El script: existe, se ejecuta, bash -n, y corrido de verdad ------------------
+  script=$(renglon SCRIPT)
+  if [ "$(parte "${script}" 1)" != "archivo" ]; then
+    no "No encontré ~/bin/revisa-disco (medí: test -f). Paso 1: créalo con vi ~/bin/revisa-disco"
+  elif [ "$(parte "${script}" 2)" != "ejecutable" ]; then
+    no "~/bin/revisa-disco existe, pero no se puede ejecutar (medí: test -x). Paso 1: chmod u+x ~/bin/revisa-disco"
+  else
+    si "~/bin/revisa-disco existe y se puede ejecutar (medí: test -f y test -x)"
+  fi
+  if [ "$(parte "${script}" 1)" = "archivo" ]; then
+    if [ "$(parte "${script}" 3)" = "0" ]; then
+      si "bash -n no le ve errores de escritura a ~/bin/revisa-disco (medí: bash -n, código 0)"
+    else
+      no "bash -n encuentra un error de escritura en ~/bin/revisa-disco (medí: bash -n, código $(parte "${script}" 3)). Córrelo tú, bash -n ~/bin/revisa-disco: te dice el renglón (paso 1)"
+    fi
+  fi
+  sin=$(renglon SIN_ARG); con=$(renglon CON_ARG); mal=$(renglon NO_EXISTE); df_falla=$(renglon DF_FALLA)
+  marca=$(renglon MARCA)
+  if [ "$(parte "${script}" 2)" = "ejecutable" ] && [ "$(parte "${script}" 4)" = "0" ]; then
+    no "Tu script no usa la variable BITACORA, así que no lo corrí: escribiría mis pruebas en tu bitácora (medí: grep BITACORA). Paso 1: su primer renglón de código es bitacora=\"\${BITACORA:-\$HOME/r12/bitacora.txt}\""
+  elif [ "$(parte "${script}" 3)" != "0" ]; then
+    :  # bash -n ya salió en rojo arriba: un script que no se puede leer no llegó a decidir nada.
+  elif case "$(parte "${con}" 1)" in 126|127) true ;; *) false ;; esac; then
+    no "No pude ejecutar ~/bin/revisa-disco: salió con código $(parte "${con}" 1) antes de empezar, «$(parte "${sin}" 2)» (medí: lo corrí con una bitácora temporal). Revisa su primer renglón, #!/bin/bash, y que no tenga saltos de línea de Windows (paso 1)"
+  elif [ "$(parte "${script}" 2)" = "ejecutable" ] && [ -z "${con}" ]; then
+    no "No pude correr ~/bin/revisa-disco para probarlo (medí: mktemp -d en alma). Vuelve a correr el verifica"
+  elif [ -n "${con}" ]; then
+    linea=$(parte "${con}" 2); segunda=$(parte "${con}" 4)
+    case "$(parte "${con}" 1)" in
+      0) if [ "$(parte "${con}" 3)" = "2" ] && renglon_de_bitacora "${linea}" "${marca}" && renglon_de_bitacora "${segunda}" "${marca}" \
+            && [ "$(printf '%s\n' "${linea}" | cut -d' ' -f4)" = "/" ] && [ "$(printf '%s\n' "${segunda}" | cut -d' ' -f4)" = "/home" ]; then
+           si "Con dos carpetas buenas («${marca} / /home»), tu script terminó con código 0 y escribió un renglón por carpeta: «${linea}» y «${segunda}» (medí: lo corrí con una bitácora temporal)"
+         else
+           no "Con «${marca} / /home», tu script terminó con 0, pero en la bitácora quedó «${linea}»$([ -n "${segunda}" ] && printf ' y «%s»' "${segunda}") (renglones: $(parte "${con}" 3)), no un renglón «FECHA HORA ${marca} CARPETA N% bien» por cada carpeta, primero / y luego /home (medí: lo corrí con una bitácora temporal). Compáralo con el del paso 1: el for da una vuelta por carpeta"
+         fi ;;
+      137) no "Con «${marca} / /home», tu script no terminó en 10 segundos y lo corté (medí: timeout 10). ¿Un ciclo que no acaba? Revisa el for del paso 1" ;;
+      *) no "Con «${marca} / /home», tu script terminó con código $(parte "${con}" 1), no 0 (medí: lo corrí con una bitácora temporal). Córrelo tú, revisa-disco a-mano / /home, y lee su mensaje (paso 1)" ;;
+    esac
+    case "$(parte "${df_falla}" 1)" in
+      0|'') no "Cuando df falla, tu script terminó con código «$(parte "${df_falla}" 1)» y anotó «$(parte "${df_falla}" 4)»: un uso que no midió (medí: lo corrí con un df que falla, primero en el PATH). Paso 1: si uso no es un número, avisa por la salida de errores y sale con 1" ;;
+      137) no "Cuando df falla, tu script no terminó en 10 segundos y lo corté (medí: timeout 10, con un df que falla primero en el PATH)" ;;
+      *) if [ "$(parte "${df_falla}" 3)" != "0" ]; then
+           no "Cuando df falla, tu script falló con código $(parte "${df_falla}" 1), pero antes anotó «$(parte "${df_falla}" 4)» en la bitácora (medí: lo corrí con un df que falla, primero en el PATH). Paso 1: la decisión va antes del echo"
+         elif [ -z "$(parte "${df_falla}" 2)" ]; then
+           no "Cuando df falla, tu script falló con código $(parte "${df_falla}" 1), pero no dijo nada por la salida de errores (medí: lo corrí con un df que falla, primero en el PATH). Paso 1: un echo \"…\" >&2 antes del exit"
+         else
+           si "Cuando df falla, tu script falla con código $(parte "${df_falla}" 1), no anota nada y lo dice: «$(parte "${df_falla}" 2)» (medí: lo corrí con un df que falla, primero en el PATH)"
+         fi ;;
+    esac
+    case "$(parte "${sin}" 1)" in
+      0|'') no "Sin argumentos, tu script terminó con código «$(parte "${sin}" 1)»: debe fallar con un código distinto de 0 (medí: lo corrí sin argumentos). Paso 1: el if [ \$# -lt 2 ] con exit 2" ;;
+      137) no "Sin argumentos, tu script no terminó en 10 segundos y lo corté (medí: timeout 10). ¿Espera algo del teclado? Paso 1" ;;
+      *) if [ -z "$(parte "${sin}" 2)" ]; then
+           no "Sin argumentos, tu script falló con código $(parte "${sin}" 1), pero no dijo nada por la salida de errores (medí: lo corrí sin argumentos). Paso 1: un echo \"…\" >&2 antes del exit"
+         elif [ "$(parte "${sin}" 3)" != "0" ]; then
+           no "Sin argumentos, tu script falló con código $(parte "${sin}" 1), pero antes escribió en la bitácora (medí: lo corrí con una bitácora temporal). El if del \$# va antes del for (paso 1)"
+         else
+           si "Sin argumentos, tu script falla con código $(parte "${sin}" 1) y lo dice: «$(parte "${sin}" 2)» (medí: lo corrí sin argumentos)"
+         fi ;;
+    esac
+    case "$(parte "${mal}" 1)" in
+      0|'') no "Con una carpeta que no existe, tu script terminó con código «$(parte "${mal}" 1)»: debe fallar (medí: lo corrí con /no/existe-r12). Paso 1: el if [ ! -d … ] con exit 1" ;;
+      137) no "Con una carpeta que no existe, tu script no terminó en 10 segundos y lo corté (medí: timeout 10)" ;;
+      *) if [ -n "$(parte "${mal}" 2)" ]; then
+           si "Con una carpeta que no existe, tu script falla con código $(parte "${mal}" 1) y lo dice: «$(parte "${mal}" 2)» (medí: lo corrí con /no/existe-r12)"
+         else
+           no "Con una carpeta que no existe, tu script falló con código $(parte "${mal}" 1), pero no dijo nada por la salida de errores (medí: lo corrí con /no/existe-r12). Paso 1: un echo \"…\" >&2 antes del exit"
+         fi ;;
+    esac
+  fi
+
+  # --- R12.1 · at: atd encendido y un trabajo tuyo que corrió ---------------------------------
+  case "$(renglon ATD)" in
+    enabled\|active) si "atd arranca solo y está encendido (medí: systemctl is-enabled y is-active)" ;;
+    *) no "atd dice «$(renglon ATD)» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl is-enabled y is-active). Paso 2: sudo dnf install at y sudo systemctl enable --now atd" ;;
+  esac
+  ultima=$(renglon ULTIMA_at)
+  if [ "$(renglon JOURNAL)" = "0" ]; then
+    no "No puedo leer el journal del sistema (medí: journalctl -b _PID=1). Lo leen root y los grupos wheel, adm y systemd-journal: ¿tu usuario sigue en wheel, como en la R00? (id)"
+  elif [ "$(renglon AT_TRABAJOS)" = "0" ] || [ -z "$(renglon AT_TRABAJOS)" ]; then
+    no "En el journal no hay ningún trabajo de at que atd haya empezado para ${usuario} (medí: journalctl -t atd, «Starting job … for user '${usuario}'»). Paso 2: echo \"revisa-disco at /\" | at now + 1 minute"
+  elif ! renglon_de_bitacora "$(parte "${ultima}" 2)" "at"; then
+    no "atd corrió $(renglon AT_TRABAJOS) trabajo(s) tuyo(s), pero en ~/r12/bitacora.txt no hay un renglón de «at» (medí: journalctl -t atd y awk sobre la bitácora). Paso 2"
+  else
+    si "atd corrió $(renglon AT_TRABAJOS) trabajo(s) tuyo(s), y en la bitácora está su renglón: «$(parte "${ultima}" 2)» (medí: journalctl -t atd y la bitácora)"
+  fi
+
+  # --- R12.1 · cron: el renglón de tu crontab, y que corrió en este arranque -----------------
+  crontab_l=$(renglon CRON)
+  set -f; set -- ${crontab_l}; set +f
+  campos=$#; orden="${6:-}"; quien="${7:-}"; n=$(renglon CRON_N)
+  if [ -z "${crontab_l}" ]; then
+    no "Tu crontab no tiene un renglón con revisa-disco (medí: crontab -l). Paso 3: crontab -e"
+  elif [ -n "${n}" ] && [ "${n}" != "1" ] && [ "${n}" != "0" ]; then
+    no "Tu crontab tiene ${n} tareas activas que llaman a revisa-disco (medí: crontab -l). La R12 deja una, cada cinco minutos: borra con crontab -e la que sobra antes de volver a correr el verifica (regla 1 y paso 3)"
+  elif [ "${campos}" -ge 7 ] && [ "$(salto_de_minutos "${1}")" -lt 5 ] 2>/dev/null; then
+    no "Tu crontab corre revisa-disco con el minuto «${1}»: más seguido que cada cinco minutos (medí: crontab -l, «${crontab_l}»). La regla 1 lo prohíbe: */5 en el primer campo (paso 3)"
+  elif [ "${campos}" -ge 7 ] && [ -z "$(salto_de_minutos "${1}")" ]; then
+    no "No sé leer el minuto «${1}» de tu crontab, así que no sé si corre más seguido que cada cinco minutos (medí: crontab -l, «${crontab_l}»). Leo números, *, rangos, listas y pasos: */5 en el primer campo (regla 1 y paso 3)"
+  elif [ "${campos}" -ge 7 ] && case "${crontab_l}" in *'>'*|*'|'*) true ;; *) false ;; esac; then
+    no "Tu crontab manda a otra parte lo que dice revisa-disco: «${crontab_l}» (medí: crontab -l). Así su queja no llega al journal y no puedo saber si cada corrida terminó bien. Paso 3: el renglón sin > ni |"
+  elif [ "${campos}" -lt 7 ]; then
+    no "El renglón de tu crontab, «${crontab_l}», no tiene los cinco campos de la hora, la orden y su QUIEN (medí: crontab -l). Paso 3"
+  else
+    case "${orden}" in
+      "/home/${usuario}/bin/revisa-disco"|'$HOME/bin/revisa-disco'|'~/bin/revisa-disco')
+        if [ "${quien}" = "cron" ]; then
+          si "Tu crontab corre revisa-disco con su ruta completa: «${crontab_l}» (medí: crontab -l)"
+        else
+          no "Tu crontab corre revisa-disco con QUIEN «${quien}», no «cron»: así no distingo sus renglones en la bitácora (medí: crontab -l, «${crontab_l}»). Paso 3"
+        fi ;;
+      /*) no "Tu crontab corre «${orden}», no el script de tu ~/bin, /home/${usuario}/bin/revisa-disco (medí: crontab -l, «${crontab_l}»). El que pruebo y el que escribiste es el de tu ~/bin: programa ése (paso 3)" ;;
+      *) cron_path=$(renglon CRON_PATH)
+        # Arriba de su renglón, el crontab puede definir su propio PATH (la otra cura del paso 3).
+        # cron no expande ~ ni $HOME en ese PATH: tiene que decir /home/USUARIO/bin tal cual.
+        if [ "${orden}" = "revisa-disco" ] && [ -n "${cron_path}" ]; then
+          case ":${cron_path}:" in
+            *":/home/${usuario}/bin:"*)
+              if [ "${quien}" = "cron" ]; then
+                si "Tu crontab corre revisa-disco sin ruta, pero antes define PATH=${cron_path}, con /home/${usuario}/bin: cron lo encuentra (medí: crontab -l, «${crontab_l}»)"
+              else
+                no "Tu crontab corre revisa-disco con QUIEN «${quien}», no «cron»: así no distingo sus renglones en la bitácora (medí: crontab -l, «${crontab_l}»). Paso 3"
+              fi ;;
+            *) no "Tu crontab llama a «revisa-disco» sin su ruta completa, y el PATH que define, «${cron_path}», no tiene /home/${usuario}/bin (medí: crontab -l). cron no expande ~ ni \$HOME ahí. Paso 3: /home/${usuario}/bin/revisa-disco en el renglón" ;;
+          esac
+        else
+          no "Tu crontab llama a «${orden}» sin su ruta completa (medí: crontab -l, «${crontab_l}»). cron no lee tu ~/.bashrc: su PATH es /usr/bin:/bin:/usr/sbin:/sbin y no encuentra ~/bin. Paso 3: /home/${usuario}/bin/revisa-disco"
+        fi ;;
+    esac
+  fi
+  case "$(renglon CROND)" in
+    enabled\|active) ;;
+    *) no "crond dice «$(renglon CROND)» (arranque|ahora): sin él, cron no corre nada (medí: systemctl is-enabled y is-active). sudo systemctl enable --now crond" ;;
+  esac
+  # Lo que el paso 3 y el paso 4 crean para probar y luego borran: se leen sin sudo.
+  if [ -n "$(renglon SOBRAS)" ]; then
+    no "Quedaron archivos de prueba: $(renglon SOBRAS)(medí: ls -d). El de /etc/cron.d corre cada minuto y la unidad de sistema falla con SELinux: bórralos con sudo rm y, si era una unidad, sudo systemctl daemon-reload (pasos 3 y 4)"
+  else
+    si "No quedaron los de prueba: ni /etc/cron.d/r12 ni la unidad r12-disco de sistema en /etc/systemd/system (medí: ls -d)"
+  fi
+  ultima=$(renglon ULTIMA_cron); cuando=$(parte "${ultima}" 1); corrio=$(renglon CRON_CORRIO)
+  salida=$(renglon CRON_SALIDA)
+  case "${btime}:${ahora}" in *[!0-9:]*|:*|*:) btime=""; ;; esac
+  if [ -z "${btime}" ]; then
+    no "No pude leer la hora del arranque (medí: btime de /proc/stat, «$(renglon BTIME)»), así que no sé qué pasó después de arrancar"
+  else
+    espera=$(( ahora - btime ))
+    if [ "$(renglon JOURNAL)" != "0" ] && [ -z "${corrio}" ]; then
+      if [ "${espera}" -lt 360 ]; then
+        no "En este arranque cron todavía no ha corrido revisa-disco cron (medí: journalctl -b -t CROND). Arrancó hace ${espera} segundos y tu crontab corre cada 5 minutos: espera unos minutos y vuelve a correr el verifica"
+      else
+        no "Arrancó hace ${espera} segundos y cron no ha corrido revisa-disco cron ni una vez en este arranque (medí: journalctl -b -t CROND, «(${usuario}) CMD»). Revisa los cinco campos con crontab -l (paso 3)"
+      fi
+    elif [ -n "${corrio}" ] && [ -n "${salida}" ]; then
+      # Tu script no escribe nada en pantalla cuando le va bien: si cron anotó un CMDOUT, se quejó.
+      no "En este arranque cron corrió revisa-disco cron, y tu script dijo: «${salida}» (medí: journalctl -b -t CROND, el CMDOUT de su última corrida). Cuando le va bien no escribe nada: revisa los argumentos de tu crontab con crontab -l (paso 3)"
+    elif [ -n "${corrio}" ] && [ -n "${cuando}" ] && [ "${cuando}" -ge "${btime}" ] && renglon_de_bitacora "$(parte "${ultima}" 2)" "cron"; then
+      si "En este arranque cron corrió tu script, y su último renglón tiene hora posterior al arranque: «$(parte "${ultima}" 2)» (medí: journalctl -b -t CROND, y la hora del renglón contra btime)"
+    elif [ -n "${corrio}" ]; then
+      no "En este arranque cron corrió revisa-disco cron, pero en ~/r12/bitacora.txt no hay un renglón de «cron» con hora posterior al arranque (medí: journalctl -b -t CROND, y la hora del último renglón de cron, «$(parte "${ultima}" 2)», contra btime). ¿Falló? Su error queda en el journal: journalctl -b -t CROND | grep CMDOUT (paso 3)"
+    fi
+  fi
+
+  # --- R12.1 · El timer de usuario, linger y su última corrida en este arranque --------------
+  case "$(renglon LINGER)" in
+    yes) si "Linger está encendido para ${usuario}: tu systemd de usuario arranca con la máquina, aunque nadie entre (medí: loginctl show-user -p Linger)" ;;
+    *) no "Linger dice «$(renglon LINGER)» para ${usuario} (medí: loginctl show-user -p Linger). Sin él, tu timer no corre mientras no hayas entrado. Paso 4: loginctl enable-linger" ;;
+  esac
+  timer=$(renglon TIMER)
+  case "${timer}" in
+    enabled\|active) si "r12-disco.timer está habilitado y activo en tu systemd de usuario (medí: systemctl --user is-enabled y is-active)" ;;
+    *"Failed to connect"*|*"bus"*) sin_bus=1
+      no "No pude hablar con tu systemd de usuario (medí: systemctl --user, «$(parte "${timer}" 1)»). Pasa si corriste systemd-analyze --user verify, o si entraste segundos después de salir; salir y volver a entrar no lo arregla si tu systemd de usuario sigue vivo: sudo systemctl restart user@\$(id -u).service y vuelve a correr el verifica (paso 4)" ;;
+    *) no "r12-disco.timer dice «${timer}» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl --user is-enabled y is-active). Paso 4: systemctl --user enable --now r12-disco.timer" ;;
+  esac
+  cada=$(parte "$(renglon TIMER_CADA)" 1)
+  if [ -n "$(parte "$(renglon TIMER_CADA)" 2)" ]; then
+    no "r12-disco.timer tiene, además de OnCalendar=, «$(parte "$(renglon TIMER_CADA)" 2)» (medí: systemctl --user show -p TimersMonotonic). La R12 lo programa solo con OnCalendar=: quita ese renglón de [Timer] (regla 1 y paso 4)"
+  elif [ -n "${cada}" ] && [ "${cada}" -lt 300 ] 2>/dev/null; then
+    no "r12-disco.timer corre cada ${cada} segundos (OnCalendar=$(renglon CALENDARIO)): más seguido que cada cinco minutos (medí: systemctl --user show y systemd-analyze calendar). La regla 1 lo prohíbe: OnCalendar=*:0/5 (paso 4)"
+  elif [ -n "$(renglon CALENDARIO)" ] && [ -z "${cada}" ]; then
+    no "No pude saber cada cuánto corre r12-disco.timer: systemd-analyze calendar no me dio dos corridas de OnCalendar=$(renglon CALENDARIO) (medí: systemctl --user show y systemd-analyze calendar). Paso 4: OnCalendar=*:0/5"
+  elif [ -n "$(renglon CALENDARIO)" ]; then
+    if [ "$(renglon PERSISTENTE)" = "yes" ]; then
+      si "r12-disco.timer tiene OnCalendar=$(renglon CALENDARIO) y Persistent=true, y entre dos corridas pasan al menos ${cada} segundos (medí: systemctl --user show y systemd-analyze calendar)"
+    else
+      no "r12-disco.timer tiene OnCalendar=$(renglon CALENDARIO), pero Persistent dice «$(renglon PERSISTENTE)» (medí: systemctl --user show). Paso 4: Persistent=true en [Timer]"
+    fi
+  elif [ "$(parte "${timer}" 1)" = "enabled" ]; then
+    no "r12-disco.timer no tiene un OnCalendar= (medí: systemctl --user show -p TimersCalendar). Paso 4"
+  fi
+  set -f; set -- $(renglon ORDEN); set +f
+  if [ "$(parte "${timer}" 1)" = "enabled" ]; then
+    if [ "${1:-}" = "/home/${usuario}/bin/revisa-disco" ] && [ "${2:-}" = "timer" ]; then
+      si "r12-disco.service corre $(renglon ORDEN) (medí: systemctl --user show -p ExecStart)"
+    else
+      no "r12-disco.service corre «$(renglon ORDEN)», no /home/${usuario}/bin/revisa-disco timer … (medí: systemctl --user show -p ExecStart). Paso 4: ExecStart con la ruta completa y timer como QUIEN"
+    fi
+  fi
+  tipo=$(renglon TIPO_SERVICIO)
+  if [ -n "${tipo}" ] && [ "${tipo}" != "oneshot" ]; then
+    no "r12-disco.service tiene Type=«${tipo}», no oneshot (medí: systemctl --user show -p Type). Sin él, el journal no dice cuándo terminó. Paso 4: Type=oneshot en [Service], systemctl --user daemon-reload y reinicia"
+  fi
+  servicio=$(renglon SERVICIO); corrio=$(renglon TIMER_CORRIO); cuando=$(parte "${corrio}" 1)
+  ultima=$(renglon ULTIMA_timer); disparo=$(renglon DISPARO)
+  if [ -z "${btime}" ] || [ -n "${sin_bus}" ]; then
+    :  # Ya salió en rojo arriba: sin hablar con tu systemd de usuario no sé cómo terminó.
+  elif [ -n "${tipo}" ] && [ "${tipo}" != "oneshot" ]; then
+    :  # Ya salió en rojo arriba: sin oneshot, el journal no dice Finished.
+  elif [ -z "${cuando}" ]; then
+    if [ "${espera}" -lt 360 ]; then
+      no "En este arranque r12-disco.service todavía no ha corrido (medí: journalctl --user -b -u r12-disco.service). Arrancó hace ${espera} segundos y el timer corre cada 5 minutos: espera unos minutos y vuelve a correr el verifica"
+    else
+      no "Arrancó hace ${espera} segundos y r12-disco.service no ha corrido ni una vez en este arranque (medí: journalctl --user -b -u r12-disco.service). ¿Linger? ¿El timer habilitado? (paso 4)"
+    fi
+  elif [ "${servicio}" = "|" ]; then
+    no "En este arranque r12-disco.service corrió (el journal dice «$(parte "${corrio}" 2)»), pero no pude leer cómo terminó: systemctl --user show no me dio Result ni ExecMainStatus. Vuelve a correr el verifica; si se repite, systemctl --user status r12-disco.service (paso 4)"
+  elif [ "$(parte "${corrio}" 2)" != "Finished" ] || [ "${servicio}" != "success|0" ]; then
+    no "La última corrida de r12-disco.service en este arranque falló: el journal dice «$(parte "${corrio}" 2)» y systemd, Result|status «${servicio}» (medí: journalctl --user -b -u r12-disco.service y systemctl --user show). Lee su error con journalctl --user -u r12-disco.service -n 5 (paso 4)"
+  elif ! [ "${disparo}" -ge "${btime}" ] 2>/dev/null; then
+    no "En este arranque r12-disco.service corrió, pero r12-disco.timer no lo ha disparado: su último disparo es de antes del arranque (medí: systemctl --user show -p LastTriggerUSec). Si lo arrancaste a mano, espera al siguiente múltiplo de 5 y vuelve a correr el verifica (paso 4)"
+  elif [ "$(parte "${ultima}" 1)" -ge "${btime}" ] 2>/dev/null && renglon_de_bitacora "$(parte "${ultima}" 2)" "timer"; then
+    si "En este arranque el timer corrió tu script sin falla, y su último renglón tiene hora posterior al arranque: «$(parte "${ultima}" 2)» (medí: journalctl --user -b -u r12-disco.service, Result y ExecMainStatus, LastTriggerUSec del timer, y la hora del renglón contra btime)"
+  else
+    no "En este arranque r12-disco.service terminó bien, pero en ~/r12/bitacora.txt no hay un renglón de «timer» con hora posterior al arranque (medí: la hora del último renglón de timer, «$(parte "${ultima}" 2)», contra btime). ¿Escribe en otra bitácora? (paso 4)"
+  fi
+
+  # --- Reiniciaste después de los cambios (su ctime contra la hora del arranque) -------------
+  cambio=""; faltan=""
+  # El archivo de linger solo existe con linger encendido; si está apagado, ya salió en rojo arriba.
+  for ruta in "/home/${usuario}/bin/revisa-disco" "/home/${usuario}/.config/systemd/user/r12-disco.service" "/home/${usuario}/.config/systemd/user/r12-disco.timer" "/home/${usuario}/.config/systemd/user/timers.target.wants/r12-disco.timer" "/var/lib/systemd/linger/${usuario}"; do
+    [ "${ruta}" = "/var/lib/systemd/linger/${usuario}" ] && [ "$(renglon LINGER)" != "yes" ] && continue
+    case " $(renglon CAMBIOS) " in *" ${ruta}:"*) ;; *) faltan="${faltan} ${ruta}" ;; esac
+  done
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || cambio="${cambio} ${c%:*}" ;;
+    esac
+  done
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «$(renglon BTIME)»)"
+  elif [ -n "${faltan}" ]; then
+    no "No pude leer la fecha de cambio de:${faltan} (medí: stat %Z). Sin ella no puedo saber si reiniciaste después de cambiarla (pasos 1 y 4)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). Reinicia con sudo systemctl reboot, espera unos 6 minutos y vuelve a correr el verifica"
+  elif [ "$(renglon LINGER)" = "yes" ]; then
+    si "Reiniciaste después del último cambio al script, a las dos unidades, a la habilitación del timer y a linger (medí: btime contra su ctime)"
+  else
+    si "Reiniciaste después del último cambio al script, a las dos unidades y a la habilitación del timer (medí: btime contra su ctime; linger está apagado)"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -2986,7 +3379,8 @@ case "${1:-}" in
   09) leccion=09; siguiente=10; shift; verifica_09 "$@" ;;
   10) leccion=10; siguiente=11; shift; verifica_10 "$@" ;;
   11) leccion=11; siguiente=12; shift; verifica_11 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario, bash verifica 10 tu-usuario o bash verifica 11 tu-usuario"; exit 2 ;;
+  12) leccion=12; siguiente=13; shift; verifica_12 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario, bash verifica 10 tu-usuario, bash verifica 11 tu-usuario o bash verifica 12 tu-usuario"; exit 2 ;;
 esac
 
 echo
