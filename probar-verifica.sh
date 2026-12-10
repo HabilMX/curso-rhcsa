@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 12 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 13 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -59,6 +59,8 @@ if [ -f "${tmp}/sin_contrasena" ]; then
   case "\$*" in *"PubkeyAuthentication=no"*)
     echo "alumna@127.0.0.1: Permission denied (publickey,gssapi-keyex,gssapi-with-mic)."; exit 255 ;; esac
 fi
+# Guarda el guion que el verifica manda a correr adentro: así se prueba qué mide en alma.
+printf '%s\n' "\$*" > "${tmp}/guion"
 [ -f "${tmp}/adentro" ] || exit 255
 cat "${tmp}/adentro"
 EOF
@@ -951,7 +953,7 @@ SnapshotName-1=\"antes-r09\"
 SnapshotUUID-1=\"9\""
 cambia09() { printf '%s\n' "${info09}" | sed "$1"; }
 # Un servidor web de mentira en otro puerto libre. Contesta según ${tmp}/web: 200 (estado.html),
-# 404, otro (200 con otro texto), vacio (200 sin nada), callado (acepta y no dice nada: así se ve el firewall
+# 404, otro (200 con otro texto), vacio (200 sin nada), r13 (200 con la página de la R13), callado (acepta y no dice nada: así se ve el firewall
 # cerrado a través del reenvío) o corta (acepta y cierra: así se ve httpd apagado).
 web09=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 python3 - "${web09}" "${tmp}/web" <<'PY' &
@@ -967,7 +969,7 @@ def atiende(c):
     if modo == "callado":
         time.sleep(8)
     elif modo != "corta":
-        estado, cuerpo = {"404": ("404 Not Found", "<h1>no</h1>\n"), "otro": ("200 OK", "<h1>otra cosa</h1>\n"), "vacio": ("200 OK", "")}.get(modo, ("200 OK", "<h1>alma funciona</h1>\n"))
+        estado, cuerpo = {"404": ("404 Not Found", "<h1>no</h1>\n"), "otro": ("200 OK", "<h1>otra cosa</h1>\n"), "vacio": ("200 OK", ""), "r13": ("200 OK", "r13 en línea\n")}.get(modo, ("200 OK", "<h1>alma funciona</h1>\n"))
         c.sendall(("HTTP/1.1 %s\r\nContent-Type: text/html\r\n\r\n%s" % (estado, cuerpo)).encode())
     c.close()
 while True:
@@ -1737,6 +1739,438 @@ ARGUMENTOS_CASO="12" \
 caso "R12 sin usuario"           2 "Uso: bash verifica 12 tu-usuario"       "${info12}" "$(adentro12)"
 ARGUMENTOS_CASO="12 -oProxyCommand=x" \
 caso "R12 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info12}" "$(adentro12)"
+# --- R13: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R13 cuando toda la lista está resuelta: se copió de una
+# corrida real contra la máquina de prueba, después de reiniciar (las horas son de esa corrida).
+adentro13() {  # adentro13 [sed sobre la salida buena]
+  printf '%s\n' 'R13 entré' \
+    'ESTADO running' \
+    'BTIME 1796872188' \
+    'AHORA 1796872274' \
+    'MODO Enforcing' \
+    'NOTAS 64768:391870 2 640|64768:391870 2|7231330a' \
+    'SIMB symbolic link|notas.txt|/home/alumna/r13/notas.txt' \
+    'GREP igual|3|3' \
+    'TAR BZh|etc/hosts etc/services |0' \
+    'REPO si|https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch/|1|1|https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10' \
+    'HTOP si|r13-epel|si' \
+    'SCRIPT archivo|ejecutable|0' \
+    'CON_ARG 0|igual|/etc/hosts 8;/etc/services 11607;|/etc/hosts 8;/etc/services 11607;' \
+    'SIN_ARG 2|cuenta-lineas: falta el archivo. Uso: cuenta-lineas ARCHIVO... |' \
+    'NO_EXISTE 1|cuenta-lineas: no existe el archivo /no/existe-r13 |' \
+    'CRON 30 2 * * 1-5 /home/alumna/bin/cuenta-lineas /etc/passwd >> /home/alumna/r13/cuenta.log' \
+    'CROND enabled|active' \
+    'DEFAULT multi-user.target' \
+    'QUIET 1|1' \
+    'TUNED si|enabled|active|virtual-guest|manual' \
+    'STORAGE persistent' \
+    'STORAGE_DE /etc/systemd/journald.conf.d/r13.conf|' \
+    'DIRJ si' \
+    'ARRANQUES 3' \
+    'RAIZ sda' \
+    'FIN 19391712' \
+    'MONTA_xfs /dev/sdb1|xfs|sdb|gpt|UUID=6e6ecf18-1c5d-411a-9702-856ada0b3d4a|/dev/sdb1|/dev/sdb1|469762048|18161945|536870912' \
+    'MONTA_lvm /dev/mapper/vg13-lv13|ext4|sdb|gpt|UUID=57f71495-e305-421c-b64c-27562a6f019b|/dev/dm-2|/dev/dm-2|480730112|18183667|524288000' \
+    'LV 524288000|/dev/dm-2' \
+    'SWAP /dev/dm-1 sda;/dev/sdb2 sdb;' \
+    'SWAP_TAM /dev/dm-1 2147483648;/dev/sdb2 268435456;' \
+    'SWAP_FSTAB UUID=38d76768-fd08-42ef-92ec-c995be30ccb0 /dev/dm-1;UUID=9199227b-13aa-43b1-be50-44688970263b /dev/sdb2;' \
+    'SWAP_OPC /dev/dm-1 defaults;/dev/sdb2 defaults;' \
+    'SWAP_CUANDO /dev/dm-1 14528730;/dev/sdb2 14685752;' \
+    'CON 1|enp0s9|yes|manual|10.13.0.10/24|manual|fd13\:\:10/64|activated|' \
+    'CON_IP 10.13.0.10/24 fd13::10/64 fe80::e487:4ed2:dbcd:a4e2/64 ' \
+    'CON_MAC 08:00:27:f0:40:56' \
+    'NAT enp0s8' \
+    'NOMBRE13 10.13.0.10|10.13.0.10' \
+    'CHRONY enabled|active|pool.ntp.org |pool.ntp.org|yes|pool.ntp.org ' \
+    'GRUPO r13equipo' \
+    'DORA dora|dora r13equipo|dora' \
+    'ELIO 2013:/sbin/nologin' \
+    'JOURNAL 1' \
+    'CADUCA /bin/chage -M 60 dora|1|si' \
+    'CLAVE 1|0|' \
+    'COMPARTIDA root:r13equipo 2770' \
+    'FIREWALL enabled|active|0|' \
+    'HTTPD enabled|active|1' \
+    'HTTPCONF 1|1' \
+    'SEL13 http_port_t|http_port_t|no|no' \
+    'WEB 200|r13 en línea|1' \
+    'ETIQUETA httpd_sys_content_t|httpd_sys_content_t' \
+    'CAMBIOS /etc/fstab:1796872156 /etc/hosts:1796871677 /etc/chrony.conf:1796872159 /etc/kernel/cmdline:1796872155 /etc/systemd/journald.conf.d:1796872156 /etc/httpd/conf.d/r13.conf:1796871733 /etc/selinux/config:1796861005 /etc/passwd:1796871691 /etc/group:1796872159 /etc/NetworkManager/system-connections/r13.nmconnection:1796871677 ' \
+    | sed "${1:-}"
+}
+# La R13 pide antes-r13 colgando directo de limpia, la tarjeta 2 en una red interna y el reenvío
+# del 8013 al 8013. La página la contesta el servidor web de mentira de la R09 (modo r13).
+info13="${bueno_info}
+SnapshotName-1=\"antes-r13\"
+SnapshotUUID-1=\"13\"
+Forwarding(1)=\"web13,tcp,127.0.0.1,8013,,8013\"
+nic2=\"intnet\"
+intnet2=\"r13\"
+macaddress2=\"080027F04056\"
+cableconnected2=\"on\"
+CurrentSnapshotNode=\"SnapshotName-1\""
+cambia13() { printf '%s\n' "${info13}" | sed "$1"; }
+caso13() { VERIFICA_R13_PUERTO_PRUEBA="${web09}" ARGUMENTOS_CASO="13 alumna" caso "$@"; }
+web r13
+caso13 "R13 todo bien"                0 "Lección R13: todo en verde"      "${info13}" "$(adentro13)"
+caso13 "R13 cuenta 18 de 18"          0 "Tareas en verde: 18 de 18"       "${info13}" "$(adentro13)"
+caso13 "R13 el verde recuerda lo que no lee" 0 "Ojo: el verde no lee las reglas del firewall" "${info13}" "$(adentro13)"
+caso13 "R13 con líneas de Windows"    0 "Lección R13: todo en verde"      "$(printf '%s\n' "${info13}" | sed 's/$/\r/')" "$(adentro13 's/$/\r/')"
+caso13 "R13 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia13 's/^SnapshotName="limpia"/SnapshotName="otra"/')" "$(adentro13)"
+caso13 "R13 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info13}" ""
+caso13 "R13 contesta el guion de la R12" 1 "No pude entrar por SSH"       "${info13}" "$(adentro12)"
+# La preparación
+caso13 "R13 antes-r13 en verde"       0 "cuelga directo de «limpia»"      "${info13}" "$(adentro13)"
+caso13 "R13 sin antes-r13"            1 "No existe la instantánea «antes-r13»" "$(cambia13 '/antes-r13/d')" "$(adentro13)"
+caso13 "R13 antes-r13 con otro nombre que empieza igual" 0 "cuelga directo de «limpia»" "$(cambia13 's/"antes-r13"/"antes-r13-2"/')" "$(adentro13)"
+caso13 "R13 antes-r13 encima de otra" 1 "no cuelga directo de «limpia»" "$(cambia13 's/^SnapshotName-1="antes-r13"/SnapshotName-1="antes-r01"\nSnapshotName-1-1="antes-r13"/')" "$(adentro13)"
+caso13 "R13 tarjeta 2 en verde"       0 "La tarjeta 2 está en la red interna «r13»" "${info13}" "$(adentro13)"
+caso13 "R13 sin tarjeta 2"            1 "La tarjeta 2 dice «none»"        "$(cambia13 's/^nic2="intnet"/nic2="none"/')" "$(adentro13)"
+caso13 "R13 tarjeta 2 en otra red interna" 1 "en la red «intnet», y su cable «on»" "$(cambia13 's/^intnet2="r13"/intnet2="intnet"/')" "$(adentro13)"
+caso13 "R13 tarjeta 2 sin cable"      1 "y su cable «off»"                "$(cambia13 's/^cableconnected2="on"/cableconnected2="off"/')" "$(adentro13)"
+caso13 "R13 reenvío del 8013 en verde" 0 "va al 8013 de la máquina virtual" "${info13}" "$(adentro13)"
+caso13 "R13 sin reenvío del 8013"     1 "No encontré el reenvío de 127.0.0.1:8013 al 8013" "$(cambia13 '/web13/d')" "$(adentro13)"
+caso13 "R13 reenvío del 8013 al 80"   1 "No encontré el reenvío de 127.0.0.1:8013 al 8013" "$(cambia13 's/8013,,8013/8013,,80/')" "$(adentro13)"
+caso13 "R13 reenvío abierto a todos"  1 "No encontré el reenvío de 127.0.0.1:8013 al 8013" "$(cambia13 's/127.0.0.1,8013/,8013/')" "$(adentro13)"
+caso13 "R13 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info13}" "$(adentro13)"
+caso13 "R13 sistema degradado"        1 "hay unidades que fallaron"        "${info13}" "$(adentro13 's/^ESTADO .*/ESTADO degraded/')"
+caso13 "R13 sistema sin arrancar"     1 "no terminó de arrancar en 60 segundos" "${info13}" "$(adentro13 's/^ESTADO .*/ESTADO /')"
+caso13 "R13 enforcing en verde"       0 "SELinux está en Enforcing"        "${info13}" "$(adentro13)"
+caso13 "R13 permissive"               1 "SELinux dice «Permissive», no Enforcing" "${info13}" "$(adentro13 's/^MODO .*/MODO Permissive/')"
+# Tarea 1
+caso13 "R13 t1 en verde"              0 "Tarea 1: notas.txt dice «r13» con permisos 640" "${info13}" "$(adentro13)"
+caso13 "R13 t1 sin notas"             1 "Tarea 1: no encontré ~/r13/notas.txt" "${info13}" "$(adentro13 's/^NOTAS .*/NOTAS ||/')"
+caso13 "R13 t1 otro texto"            1 "no dice solo «r13»"               "${info13}" "$(adentro13 's/^NOTAS \(.*\)|7231330a$/NOTAS \1|7231330a0a/')"
+caso13 "R13 t1 permisos 644"          1 "tiene permisos 644, no 640"       "${info13}" "$(adentro13 's/^NOTAS 64768:391870 2 640/NOTAS 64768:391870 2 644/')"
+caso13 "R13 t1 duro que es copia"     1 "no es un enlace duro de notas.txt" "${info13}" "$(adentro13 's/^NOTAS .*/NOTAS 64768:391870 1 640|64768:391899 1|7231330a/')"
+caso13 "R13 t1 duro en otro disco"    1 "no es un enlace duro de notas.txt" "${info13}" "$(adentro13 's/|64768:391870 2|/|2049:391870 2|/')"
+caso13 "R13 t1 simbólico que es archivo" 1 "no es un enlace simbólico"     "${info13}" "$(adentro13 's/^SIMB .*/SIMB regular file||/')"
+caso13 "R13 t1 simbólico con ruta completa" 1 "no es un enlace simbólico que diga «notas.txt»" "${info13}" "$(adentro13 's#^SIMB .*#SIMB symbolic link|/home/alumna/r13/notas.txt|/home/alumna/r13/notas.txt#')"
+caso13 "R13 t1 simbólico roto"        1 "no es un enlace simbólico que diga «notas.txt»" "${info13}" "$(adentro13 's#^SIMB .*#SIMB symbolic link|notas.txt|#')"
+# Tarea 2
+caso13 "R13 t2 en verde"              0 "Tarea 2: ~/r13/ssh-en-services.txt tiene exactamente los 3 renglones" "${info13}" "$(adentro13)"
+caso13 "R13 t2 distinto"              1 "tiene 4 renglones y no es igual"  "${info13}" "$(adentro13 's/^GREP .*/GREP distinto|4|3/')"
+caso13 "R13 t2 sin archivo"           1 "Tarea 2: no encontré ~/r13/ssh-en-services.txt" "${info13}" "$(adentro13 's/^GREP .*/GREP falta||/')"
+# Tarea 3
+caso13 "R13 t3 en verde"              0 "Tarea 3: ~/r13/red.tar.bz2 es un tar con bzip2" "${info13}" "$(adentro13)"
+caso13 "R13 t3 sin archivo"           1 "Tarea 3: no encontré ~/r13/red.tar.bz2" "${info13}" "$(adentro13 's/^TAR .*/TAR falta||/')"
+caso13 "R13 t3 con gzip"              1 "no empieza como un archivo de bzip2" "${info13}" "$(adentro13 's/^TAR BZh|/TAR |/')"
+caso13 "R13 t3 sin tar"               1 "tar no pudo leer ~/r13/red.tar.bz2 completo (medí: tar -tjf, código 127" "${info13}" "$(adentro13 's/^TAR .*/TAR BZh||127/')"
+caso13 "R13 t3 con otro contenido"    1 "no exactamente etc/hosts y etc/services" "${info13}" "$(adentro13 's#^TAR .*#TAR BZh|etc/hosts |0#')"
+# Tarea 4
+caso13 "R13 t4 en verde"              0 "Tarea 4: r13-epel" "${info13}" "$(adentro13)"
+caso13 "R13 t4 sin repositorio"       1 "Tarea 4: no encontré /etc/yum.repos.d/r13-epel.repo" "${info13}" "$(adentro13 's/^REPO .*/REPO ||||/')"
+caso13 "R13 t4 apagado"               1 "enabled «0»"                       "${info13}" "$(adentro13 's#/|1|1|https#/|0|1|https#')"
+caso13 "R13 t4 sin firma"             1 "gpgcheck «0»"                      "${info13}" "$(adentro13 's#/|1|1|https#/|1|0|https#')"
+caso13 "R13 t4 otro repositorio"      1 "baseurl «https://dl.fedoraproject.org/pub/epel/9/" "${info13}" "$(adentro13 's#epel/10/Everything#epel/9/Everything#')"
+# La dirección y la llave se comparan completas: el anterior aprobaba cualquier baseurl con
+# «/epel/10/» y cualquier gpgkey no vacía (revisión externa R13, M2).
+caso13 "R13 t4 la dirección y la llave de la tarea" 0 "Tarea 4: r13-epel tiene la dirección y la llave de EPEL 10 que da la tarea" "${info13}" "$(adentro13)"
+caso13 "R13 t4 sin la barra final"    0 "Tarea 4: r13-epel tiene la dirección y la llave de EPEL 10 que da la tarea" "${info13}" "$(adentro13 's#$basearch/|1|1|#$basearch|1|1|#')"
+caso13 "R13 t4 un espejo con /epel/10/" 1 "baseurl «https://espejo.example.com/pub/epel/10/Everything/\$basearch/»" "${info13}" "$(adentro13 's#https://dl.fedoraproject.org/pub/epel/10/#https://espejo.example.com/pub/epel/10/#')"
+caso13 "R13 t4 otra llave"            1 "gpgkey «https://espejo.example.com/RPM-GPG-KEY-EPEL-10»" "${info13}" "$(adentro13 's#|https://dl.fedoraproject.org/pub/epel/RPM-GPG#|https://espejo.example.com/RPM-GPG#')"
+caso13 "R13 t4 sin \$basearch"         1 "la tarea pide la dirección y la llave de EPEL 10 que da" "${info13}" "$(adentro13 's#Everything/$basearch/#Everything/aarch64/#')"
+caso13 "R13 t4 sin htop"              1 "pero htop no está instalado"     "${info13}" "$(adentro13 's/^HTOP .*/HTOP |/')"
+caso13 "R13 t4 htop de otro lado"     1 "desde «epel-r04», no desde r13-epel" "${info13}" "$(adentro13 's/^HTOP .*/HTOP si|epel-r04/')"
+# Tarea 5
+caso13 "R13 t5 en verde"              0 "Tarea 5: ~/bin/cuenta-lineas cuenta bien" "${info13}" "$(adentro13)"
+caso13 "R13 t5 sin script"            1 "Tarea 5: no encontré ~/bin/cuenta-lineas" "${info13}" "$(adentro13 's/^SCRIPT .*/SCRIPT ||2/;/^CON_ARG/d;/^SIN_ARG/d;/^NO_EXISTE/d')"
+caso13 "R13 t5 sin x"                 1 "existe, pero no se puede ejecutar" "${info13}" "$(adentro13 's/^SCRIPT .*/SCRIPT archivo||0/;/^CON_ARG/d;/^SIN_ARG/d;/^NO_EXISTE/d')"
+caso13 "R13 t5 error de escritura"    1 "bash -n encuentra un error de escritura" "${info13}" "$(adentro13 's/^SCRIPT .*/SCRIPT archivo|ejecutable|2/')"
+caso13 "R13 t5 se cuelga"             1 "no terminó en 10 segundos"        "${info13}" "$(adentro13 's/^SIN_ARG .*/SIN_ARG 137|/')"
+caso13 "R13 t5 cuenta mal"            1 "esperaba código 0 y «/etc/hosts 8;/etc/services 11607;»" "${info13}" "$(adentro13 's#^CON_ARG .*#CON_ARG 0|distinto|8 /etc/hosts;11607 /etc/services;|/etc/hosts 8;/etc/services 11607;#')"
+caso13 "R13 t5 sin argumentos no falla" 1 "sin argumentos, tu script terminó con código «0»" "${info13}" "$(adentro13 's/^SIN_ARG .*/SIN_ARG 0|/')"
+caso13 "R13 t5 sin argumentos sin mensaje" 1 "sin argumentos, tu script terminó con código «2» y dijo «»" "${info13}" "$(adentro13 's/^SIN_ARG .*/SIN_ARG 2|/')"
+# La tarea pide código 2 sin argumentos y 1 con un archivo que no existe; el anterior aceptaba
+# cualquiera distinto de 0. Y el mensaje puede ir por cualquiera de las dos salidas (QA R13, M2 y M3).
+caso13 "R13 t5 sin argumentos con código 1" 1 "sin argumentos, tu script terminó con código «1»" "${info13}" "$(adentro13 's/^SIN_ARG 2|/SIN_ARG 1|/')"
+caso13 "R13 t5 archivo que no existe con código 2" 1 "con un archivo que no existe, tu script terminó con código «2»" "${info13}" "$(adentro13 's/^NO_EXISTE 1|/NO_EXISTE 2|/')"
+caso13 "R13 t5 uso por la salida normal" 0 "Tarea 5: ~/bin/cuenta-lineas cuenta bien" "${info13}" "$(adentro13 's/^SIN_ARG .*/SIN_ARG 2||Uso: cuenta-lineas ARCHIVO.../')"
+caso13 "R13 t5 no existe por la salida normal" 0 "Tarea 5: ~/bin/cuenta-lineas cuenta bien" "${info13}" "$(adentro13 's/^NO_EXISTE .*/NO_EXISTE 1||no existe \/no\/existe-r13/')"
+caso13 "R13 t5 archivo que no existe no falla" 1 "con un archivo que no existe, tu script terminó con código «0»" "${info13}" "$(adentro13 's/^NO_EXISTE .*/NO_EXISTE 0|/')"
+# Tarea 6
+caso13 "R13 t6 en verde"              0 "Tarea 6: tu crontab programa"        "${info13}" "$(adentro13)"
+caso13 "R13 t6 sin renglón"           1 "Tarea 6: tu crontab no tiene un renglón con cuenta-lineas" "${info13}" "$(adentro13 's/^CRON .*/CRON /')"
+caso13 "R13 t6 otra hora"             1 "empieza con «30 3 * * 1-5»"       "${info13}" "$(adentro13 's/^CRON 30 2 /CRON 30 3 /')"
+# cronie acepta otras formas de lo mismo (man 5 crontab); el anterior solo «30 2 * * 1-5» (QA R13, M1).
+caso13 "R13 t6 con mon-fri"           0 "Tarea 6: tu crontab programa «30 2 * * mon-fri" "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 2 * * mon-fri /')"
+caso13 "R13 t6 con 02 y 1,2,3,4,5"    0 "Tarea 6: tu crontab programa «30 02 * * 1,2,3,4,5" "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 02 * * 1,2,3,4,5 /')"
+caso13 "R13 t6 con Mon-Fri"           0 "Tarea 6: tu crontab programa"        "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 2 * * Mon-Fri /')"
+caso13 "R13 t6 con mon-sat"           1 "que no es a las 2:30 de lunes a viernes" "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 2 * * mon-sat /')"
+caso13 "R13 t6 todos los días"        1 "que no es a las 2:30 de lunes a viernes" "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 2 * * * /')"
+caso13 "R13 t6 solo el día 1"         1 "que no es a las 2:30 de lunes a viernes" "${info13}" "$(adentro13 's/^CRON 30 2 \* \* 1-5 /CRON 30 2 1 * 1-5 /')"
+caso13 "R13 t6 a las 2:03"            1 "que no es a las 2:30 de lunes a viernes" "${info13}" "$(adentro13 's/^CRON 30 2 /CRON 3 2 /')"
+caso13 "R13 t6 sin ruta"              1 "llama a «cuenta-lineas», sin la ruta completa" "${info13}" "$(adentro13 's#/home/alumna/bin/cuenta-lineas /etc#cuenta-lineas /etc#')"
+caso13 "R13 t6 con \$HOME"            0 "Tarea 6: tu crontab programa"        "${info13}" "$(adentro13 's#/home/alumna/bin/cuenta-lineas /etc#$HOME/bin/cuenta-lineas /etc#')"
+caso13 "R13 t6 pisa en vez de agregar" 1 "no cuenta /etc/passwd ni agrega (>>)" "${info13}" "$(adentro13 's#>> /home#> /home#')"
+caso13 "R13 t6 crond apagado"         1 "crond dice «enabled|inactive»"   "${info13}" "$(adentro13 's/^CROND .*/CROND enabled|inactive/')"
+# Tarea 7
+caso13 "R13 t7 en verde"              0 "Tarea 7: arranca en multi-user.target y con quiet" "${info13}" "$(adentro13)"
+caso13 "R13 t7 gráfico"               1 "es «graphical.target», no multi-user.target" "${info13}" "$(adentro13 's/^DEFAULT .*/DEFAULT graphical.target/')"
+caso13 "R13 t7 quiet sin guardar"     1 "/etc/kernel/cmdline no trae quiet" "${info13}" "$(adentro13 's/^QUIET .*/QUIET 1|0/')"
+caso13 "R13 t7 quiet sin reiniciar"   1 "no en el arranque de hoy"          "${info13}" "$(adentro13 's/^QUIET .*/QUIET 0|1/')"
+# Tarea 8
+caso13 "R13 t8 en verde"              0 "Tarea 8: tuned está habilitado y encendido, con el perfil virtual-guest" "${info13}" "$(adentro13)"
+caso13 "R13 t8 sin tuned"             1 "tuned no está instalado"          "${info13}" "$(adentro13 's/^TUNED .*/TUNED ||||/')"
+caso13 "R13 t8 apagado"               1 "tuned dice «disabled|inactive»"  "${info13}" "$(adentro13 's/^TUNED si|enabled|active/TUNED si|disabled|inactive/')"
+caso13 "R13 t8 otro perfil"           1 "el perfil activo es «balanced»"   "${info13}" "$(adentro13 's/virtual-guest/balanced/')"
+caso13 "R13 t8 modo auto"             1 "en modo «auto»"                    "${info13}" "$(adentro13 's/|manual$/|auto/')"
+# Tarea 9
+caso13 "R13 t9 en verde"              0 "Tarea 9: el journal es persistente" "${info13}" "$(adentro13)"
+caso13 "R13 t9 auto"                  1 "dice Storage=«auto», no persistent" "${info13}" "$(adentro13 's/^STORAGE .*/STORAGE auto/')"
+# Storage tiene que salir de un .conf de journald.conf.d, sin crear el principal: el anterior solo
+# leía el valor efectivo (revisión externa R13, M3).
+caso13 "R13 t9 desde journald.conf.d" 0 "desde /etc/systemd/journald.conf.d/r13.conf y sin /etc/systemd/journald.conf" "${info13}" "$(adentro13)"
+caso13 "R13 t9 en el principal"       1 "Storage=persistent sale de «/etc/systemd/journald.conf», no de un archivo propio" "${info13}" "$(adentro13 's#^STORAGE_DE .*#STORAGE_DE /etc/systemd/journald.conf|existe#')"
+caso13 "R13 t9 drop-in y principal creado" 1 "existe /etc/systemd/journald.conf, y la tarea pide no tocarlo" "${info13}" "$(adentro13 's#^STORAGE_DE .*#STORAGE_DE /etc/systemd/journald.conf.d/r13.conf|existe#')"
+caso13 "R13 t9 en /run"               1 "sale de «/run/systemd/journald.conf.d/r13.conf»" "${info13}" "$(adentro13 's#^STORAGE_DE .*#STORAGE_DE /run/systemd/journald.conf.d/r13.conf|#')"
+caso13 "R13 t9 sin carpeta"           1 "no hay bitácoras en /var/log/journal" "${info13}" "$(adentro13 's/^DIRJ .*/DIRJ no/')"
+caso13 "R13 t9 un solo arranque"      1 "el journal guarda 1 arranque(s)" "${info13}" "$(adentro13 's/^ARRANQUES .*/ARRANQUES 1/')"
+# Tareas 10 a 13
+caso13 "R13 t10 en verde"             0 "Tarea 10: /r13/xfs es XFS en /dev/sdb1" "${info13}" "$(adentro13)"
+caso13 "R13 t10 sin montar"           1 "Tarea 10: no hay nada montado en /r13/xfs" "${info13}" "$(adentro13 's/^MONTA_xfs .*/MONTA_xfs -||||||||/')"
+caso13 "R13 t10 ext4"                 1 "/r13/xfs tiene «ext4», no xfs"   "${info13}" "$(adentro13 's/^MONTA_xfs \/dev\/sdb1|xfs|/MONTA_xfs \/dev\/sdb1|ext4|/')"
+caso13 "R13 t10 en el disco del sistema" 1 "que no es un disco nuevo distinto del sistema" "${info13}" "$(adentro13 's/^MONTA_xfs \/dev\/sdb1|xfs|sdb|/MONTA_xfs \/dev\/sdb1|xfs|sda|/')"
+caso13 "R13 t10 tabla dos"            1 "tiene tabla «dos», no gpt"       "${info13}" "$(adentro13 's/^MONTA_xfs \(.*\)|sdb|gpt|/MONTA_xfs \1|sdb|dos|/')"
+# Los tamaños se miden: la tarea pide 512 y 256 MiB y lv13 a 500 MiB; el anterior no medía las
+# particiones y aceptaba cualquier lv13 de 500 o más (revisión externa R13, M4).
+caso13 "R13 t10 de 512 MiB"           0 "Tarea 10: /r13/xfs es XFS en /dev/sdb1, de 512 MiB" "${info13}" "$(adentro13)"
+caso13 "R13 t10 de 511 MiB"           1 "mide «535822336» bytes, no 512 MiB" "${info13}" "$(adentro13 's/|18161945|536870912$/|18161945|535822336/')"
+caso13 "R13 t10 de 1 GiB"             1 "mide «1073741824» bytes, no 512 MiB" "${info13}" "$(adentro13 's/|18161945|536870912$/|18161945|1073741824/')"
+caso13 "R13 t10 por nombre"           1 "/etc/fstab dice «/dev/sdb1» para /r13/xfs" "${info13}" "$(adentro13 's#|UUID=6e6ecf18-1c5d-411a-9702-856ada0b3d4a|#|/dev/sdb1|#')"
+caso13 "R13 t10 por etiqueta"         0 "se montó al arrancar por LABEL"  "${info13}" "$(adentro13 's#|UUID=6e6ecf18-1c5d-411a-9702-856ada0b3d4a|#|LABEL=xfs13|#')"
+caso13 "R13 t10 montado a mano"       1 "Tarea 10: /r13/xfs está montado, pero no lo montó el arranque" "${info13}" "$(adentro13 's/^MONTA_xfs \(.*\)|18161945|/MONTA_xfs \1|29000000|/')"
+caso13 "R13 t11 en verde"             0 "Tarea 11: hay una swap activa en /dev/sdb2" "${info13}" "$(adentro13)"
+caso13 "R13 t11 de 256 MiB"           0 "Tarea 11: hay una swap activa en /dev/sdb2, de 256 MiB" "${info13}" "$(adentro13)"
+caso13 "R13 t11 de 512 MiB"           1 "pero mide «536870912» bytes, no 256 MiB" "${info13}" "$(adentro13 's#/dev/sdb2 268435456;#/dev/sdb2 536870912;#')"
+caso13 "R13 t11 sin swap nueva"       1 "no hay ninguna swap activa fuera del disco del sistema" "${info13}" "$(adentro13 's#^SWAP .*#SWAP /dev/dm-1 sda;#')"
+caso13 "R13 t11 swap sin fstab"       1 "/etc/fstab no la nombra por UUID= o LABEL=" "${info13}" "$(adentro13 's#;UUID=9199227b-13aa-43b1-be50-44688970263b /dev/sdb2;#;#')"
+caso13 "R13 t11 swap por nombre"      1 "/etc/fstab no la nombra por UUID= o LABEL=" "${info13}" "$(adentro13 's#;UUID=9199227b-13aa-43b1-be50-44688970263b /dev/sdb2;#;/dev/sdb2 /dev/sdb2;#')"
+caso13 "R13 t12 en verde"             0 "Tarea 12: /r13/lvm es ext4 en vg13/lv13, del mismo disco nuevo sdb" "${info13}" "$(adentro13)"
+caso13 "R13 t12 sin volumen"          1 "Tarea 12: no existe el volumen lógico vg13/lv13" "${info13}" "$(adentro13 's/^LV .*/LV |/')"
+caso13 "R13 t12 sin montar"           1 "vg13/lv13 existe, pero no hay nada montado en /r13/lvm" "${info13}" "$(adentro13 's/^MONTA_lvm .*/MONTA_lvm -||||||||/')"
+caso13 "R13 t12 xfs"                  1 "/r13/lvm tiene «xfs»"             "${info13}" "$(adentro13 's/^MONTA_lvm \/dev\/mapper\/vg13-lv13|ext4|/MONTA_lvm \/dev\/mapper\/vg13-lv13|xfs|/')"
+caso13 "R13 t12 en el disco del sistema" 1 "vive en el disco «sda», el del sistema" "${info13}" "$(adentro13 's/^MONTA_lvm \/dev\/mapper\/vg13-lv13|ext4|sdb|/MONTA_lvm \/dev\/mapper\/vg13-lv13|ext4|sda|/')"
+caso13 "R13 t12 por ruta"             1 "/etc/fstab dice «/dev/vg13/lv13» para /r13/lvm" "${info13}" "$(adentro13 's#|UUID=57f71495-e305-421c-b64c-27562a6f019b|#|/dev/vg13/lv13|#')"
+caso13 "R13 t12 por etiqueta"         0 "Tarea 12: /r13/lvm es ext4 en vg13/lv13, del mismo disco nuevo sdb, y se montó al arrancar por LABEL" "${info13}" "$(adentro13 's#|UUID=57f71495-e305-421c-b64c-27562a6f019b|#|LABEL=lv13|#')"
+caso13 "R13 t12 montado a mano"       1 "Tarea 12: /r13/lvm está montado, pero no lo montó el arranque" "${info13}" "$(adentro13 's/^MONTA_lvm \(.*\)|18183667|/MONTA_lvm \1|29000000|/')"
+caso13 "R13 t13 en verde"             0 "Tarea 13: vg13/lv13 mide 500 MiB y su ext4 458 MiB" "${info13}" "$(adentro13)"
+caso13 "R13 t13 sin crecer"           1 "vg13/lv13 mide 300 MiB, menos de 500" "${info13}" "$(adentro13 's/^LV 524288000|/LV 314572800|/')"
+caso13 "R13 t13 a 600 MiB"            1 "vg13/lv13 mide 600 MiB, más de los 500" "${info13}" "$(adentro13 's/^LV 524288000|/LV 629145600|/')"
+caso13 "R13 t13 sin decir los 300"    0 "ni los 300 con que nació ni si lo desmontaste para crecerlo se ven ya" "${info13}" "$(adentro13)"
+caso13 "R13 t13 creció sin el ext4"   1 "creció el volumen y el sistema de archivos no" "${info13}" "$(adentro13 's/|480730112|/|284254208|/')"
+caso13 "R13 t13 tamaños ilegibles"    1 "no pude leer el tamaño de vg13/lv13" "${info13}" "$(adentro13 's/^LV .*/LV x|/')"
+# Tarea 14
+caso13 "R13 t14 en verde"             0 "Tarea 14: la conexión r13, en la tarjeta 2 (enp0s9)" "${info13}" "$(adentro13)"
+caso13 "R13 t14 sin conexión"         1 "hay 0 conexión(es) llamada(s) r13" "${info13}" "$(adentro13 's/^CON 1|/CON 0|/')"
+caso13 "R13 t14 en la NAT"            1 "que no es la tarjeta 2"            "${info13}" "$(adentro13 's/^CON_MAC .*/CON_MAC 08:00:27:d4:f5:ba/')"
+caso13 "R13 t14 sin IPv6"             1 "e IPv6 «ignore »"                  "${info13}" "$(adentro13 's#|manual|fd13\\:\\:10/64|#|ignore||#')"
+caso13 "R13 t14 otra IPv4"            1 "IPv4 «manual 10.13.0.11/24»"    "${info13}" "$(adentro13 's#10.13.0.10/24|manual#10.13.0.11/24|manual#')"
+caso13 "R13 t14 sin autoconnect"      1 "la conexión r13 dice autoconnect «no»" "${info13}" "$(adentro13 's/^CON 1|enp0s9|yes|/CON 1|enp0s9|no|/')"
+caso13 "R13 t14 abajo"                1 "pero no está activa con sus dos direcciones" "${info13}" "$(adentro13 's/|activated|$/||/;s/^CON_IP .*/CON_IP /')"
+caso13 "R13 t14 sin la IPv6 puesta"   1 "pero no está activa con sus dos direcciones" "${info13}" "$(adentro13 's#^CON_IP .*#CON_IP 10.13.0.10/24 fe80::e487:4ed2:dbcd:a4e2/64#')"
+# Sin puerta de enlace en el perfil, no solo la ruta de hoy: con una puerta en r13 se suma otra ruta
+# por omisión, la de la NAT sigue en la tabla y el anterior lo daba en verde (revisión externa R13, M5).
+caso13 "R13 t14 sin puerta de enlace" 0 "sube sola con 10.13.0.10/24 y fd13::10/64, sin puerta de enlace" "${info13}" "$(adentro13)"
+caso13 "R13 t14 con puerta de enlace" 1 "la conexión r13 tiene puerta de enlace «10.13.0.1»" "${info13}" "$(adentro13 's/|activated|$/|activated|10.13.0.1/')"
+caso13 "R13 t14 ruta por r13"         1 "la ruta por omisión ya no sale por la tarjeta NAT" "${info13}" "$(adentro13 's/^NAT .*/NAT enp0s9/')"
+caso13 "R13 t14 sin el nombre"        1 "alma13.r13.test resuelve a «»"    "${info13}" "$(adentro13 's/^NOMBRE13 .*/NOMBRE13 |/')"
+caso13 "R13 t14 sin el nombre corto"  1 "y alma13 a «»"                     "${info13}" "$(adentro13 's/^NOMBRE13 .*/NOMBRE13 10.13.0.10|/')"
+# Tarea 15
+caso13 "R13 t15 en verde"             0 "Tarea 15: chrony toma la hora solo de pool.ntp.org" "${info13}" "$(adentro13)"
+caso13 "R13 t15 chronyd apagado"      1 "chronyd dice «enabled|inactive»" "${info13}" "$(adentro13 's/^CHRONY enabled|active/CHRONY enabled|inactive/')"
+caso13 "R13 t15 fuente de fábrica"    1 "tiene como fuentes «2.almalinux.pool.ntp.org »" "${info13}" "$(adentro13 's/^CHRONY enabled|active|pool.ntp.org |/CHRONY enabled|active|2.almalinux.pool.ntp.org |/')"
+caso13 "R13 t15 dos fuentes"          1 "tiene como fuentes «pool.ntp.org 2.almalinux.pool.ntp.org »" "${info13}" "$(adentro13 's/^CHRONY enabled|active|pool.ntp.org |/CHRONY enabled|active|pool.ntp.org 2.almalinux.pool.ntp.org |/')"
+# Todas las fuentes que chrony usa, no solo la de /etc/chrony.conf y la del «^*» (revisión externa R13, M6).
+caso13 "R13 t15 la única fuente"      0 "la única fuente en /etc/chrony.conf y en las que usa" "${info13}" "$(adentro13)"
+caso13 "R13 t15 otra fuente incluida" 1 "pero chrony usa estas fuentes: «pool.ntp.org time.cloudflare.com »" "${info13}" "$(adentro13 's/|yes|pool.ntp.org $/|yes|pool.ntp.org time.cloudflare.com /')"
+caso13 "R13 t15 sin sincronizar"     1 "chrony no está sincronizado con ella todavía" "${info13}" "$(adentro13 's/|pool.ntp.org|yes|/||no|/')"
+# Tarea 16
+caso13 "R13 t16 en verde"             0 "Tarea 16: existen r13equipo, dora en ese grupo" "${info13}" "$(adentro13)"
+# Sin un sudo que diga a cuántos días (un shell de root, sudo -i), el anterior lo daba en verde
+# «sin decir a cuántos días», y con un sudo -M 60 anterior afirmaba 60 con la cuenta en 90 (QA R13, M4).
+caso13 "R13 t16 caducidad sin sudo"   1 "pero no a cuántos días"          "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA |1|no/')"
+caso13 "R13 t16 sin grupo"            1 "no existe el grupo r13equipo"    "${info13}" "$(adentro13 's/^GRUPO .*/GRUPO /')"
+caso13 "R13 t16 sin dora"             1 "no existe dora"                   "${info13}" "$(adentro13 's/^DORA .*/DORA |/')"
+caso13 "R13 t16 dora fuera del grupo" 1 "dora no está en r13equipo"       "${info13}" "$(adentro13 's/^DORA .*/DORA dora|dora/')"
+caso13 "R13 t16 elio con bash"        1 "elio dice «2013:/bin/bash»"      "${info13}" "$(adentro13 's#^ELIO .*#ELIO 2013:/bin/bash#')"
+caso13 "R13 t16 elio con otro UID"    1 "elio dice «1003:/sbin/nologin»"  "${info13}" "$(adentro13 's#^ELIO .*#ELIO 1003:/sbin/nologin#')"
+caso13 "R13 t16 caducidad de 90"      1 "fue «/bin/chage -M 90 dora», no -M 60" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA \/bin\/chage -M 90 dora|1|si/')"
+caso13 "R13 t16 sin caducidad"        1 "no encontré en el journal que le cambiaras la caducidad a dora" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA |0|/')"
+caso13 "R13 t16 60 y luego otro cambio sin sudo" 1 "después de «sudo /bin/chage -M 60 dora» le cambiaste la caducidad a dora sin un sudo" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA \/bin\/chage -M 60 dora|2|no/')"
+caso13 "R13 t16 con passwd -x 60"     0 "fue «sudo /bin/passwd -x 60 dora»" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA \/bin\/passwd -x 60 dora|0|si/')"
+caso13 "R13 t16 con --maxdays=60"     0 "fue «sudo /bin/chage --maxdays=60 dora»" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA \/bin\/chage --maxdays=60 dora|1|si/')"
+caso13 "R13 t16 sin leer el journal"  1 "no pude leer el journal del sistema" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA |0/;s/^JOURNAL .*/JOURNAL 0/')"
+caso13 "R13 t16 compartida en 770"    1 "/srv/r13/compartida dice «root:r13equipo 770»" "${info13}" "$(adentro13 's/^COMPARTIDA .*/COMPARTIDA root:r13equipo 770/')"
+caso13 "R13 t16 compartida de otro grupo" 1 "/srv/r13/compartida dice «root:root 2770»" "${info13}" "$(adentro13 's/^COMPARTIDA .*/COMPARTIDA root:root 2770/')"
+# Tarea 17
+caso13 "R13 t17 en verde"             0 "Tarea 17: httpd arranca solo" "${info13}" "$(adentro13)"
+caso13 "R13 t17 httpd falló"          1 "httpd dice «enabled|failed»"     "${info13}" "$(adentro13 's/^HTTPD .*/HTTPD enabled|failed|0/')"
+caso13 "R13 t17 nadie en el 8013"     1 "nadie escucha en el 8013"         "${info13}" "$(adentro13 's/^HTTPD .*/HTTPD enabled|active|0/')"
+# Que quien contesta en el 8013 sea httpd: Listen 8013 y DocumentRoot /srv/r13/web en sus .conf
+# (leídos sin sudo, y vigilados por su ctime); el anterior aceptaba otro programa (revisión externa R13, M7).
+caso13 "R13 t17 Listen y DocumentRoot" 0 "con Listen 8013 y DocumentRoot /srv/r13/web en sus .conf" "${info13}" "$(adentro13)"
+caso13 "R13 t17 otro programa en el 8013" 1 "los .conf de httpd no dicen Listen 8013: no es httpd" "${info13}" "$(adentro13 's/^HTTPCONF .*/HTTPCONF 0|0/')"
+caso13 "R13 t17 sin DocumentRoot"     1 "ningún .conf de httpd dice DocumentRoot /srv/r13/web" "${info13}" "$(adentro13 's/^HTTPCONF .*/HTTPCONF 1|0/')"
+caso13 "R13 t17 sin leer los .conf"   1 "los .conf de httpd no dicen Listen 8013" "${info13}" "$(adentro13 '/^HTTPCONF /d')"
+caso13 "R13 t17 con chcon"            1 "tiene la etiqueta «httpd_sys_content_t» y la política dice «var_t»" "${info13}" "$(adentro13 's/^ETIQUETA .*/ETIQUETA httpd_sys_content_t|var_t/')"
+caso13 "R13 t17 sin etiqueta"         1 "tiene la etiqueta «user_home_t»"  "${info13}" "$(adentro13 's/^ETIQUETA .*/ETIQUETA user_home_t|httpd_sys_content_t/')"
+caso13 "R13 t17 403"                  1 "contestó «403» con «<!DOCTYPE"    "${info13}" "$(adentro13 's/^WEB .*/WEB 403|<!DOCTYPE HTML PUBLIC/')"
+# Tarea 18 (el servidor de mentira hace de alma vista desde tu computadora)
+caso13 "R13 t18 en verde"             0 "Tarea 18: desde tu computadora, http://127.0.0.1:8013/estado.html contesta 200" "${info13}" "$(adentro13)"
+web callado
+caso13 "R13 t18 firewall cerrado"     1 "dentro de alma el sitio contesta, y desde tu computadora no («SIN_RESPUESTA»)" "${info13}" "$(adentro13)"
+BASH_CASO=/bin/bash \
+caso13 "R13 t18 firewall cerrado en /bin/bash" 1 "dentro de alma el sitio contesta, y desde tu computadora no («SIN_RESPUESTA»)" "${info13}" "$(adentro13)"
+caso13 "R13 t18 sin reenvío"          1 "y falta el reenvío del 8013"      "$(cambia13 '/web13/d')" "$(adentro13)"
+caso13 "R13 t18 dentro tampoco"       1 "dentro de alma tampoco contesta bien (tarea 17)" "${info13}" "$(adentro13 's/^WEB .*/WEB 403|<!DOCTYPE HTML PUBLIC/')"
+# El verde de la 18 tiene que ser de lo guardado: el anterior aprobaba un 8013 abierto solo en lo
+# que corre, que no sobrevive al reinicio (QA R13, A1). La página contesta: el firewall la deja pasar hoy.
+web r13
+caso13 "R13 t18 firewall cambiado sin recargar" 1 "después del arranque cambiaste el firewall sin recargarlo («sudo /bin/firewall-cmd --permanent --remove-port=8013/tcp»)" "${info13}" "$(adentro13 's#^FIREWALL .*#FIREWALL enabled|active|1|/bin/firewall-cmd --permanent --remove-port=8013/tcp#')"
+caso13 "R13 t18 abierto solo en lo que corre" 1 "después del arranque cambiaste el firewall sin recargarlo" "${info13}" "$(adentro13 's#^FIREWALL .*#FIREWALL enabled|active|1|/bin/firewall-cmd --add-port=8013/tcp#')"
+caso13 "R13 t18 firewalld apagado"    1 "firewalld dice «disabled|inactive»" "${info13}" "$(adentro13 's#^FIREWALL .*#FIREWALL disabled|inactive|0|#')"
+caso13 "R13 t18 sin leer el firewall" 1 "firewalld dice «|»"              "${info13}" "$(adentro13 '/^FIREWALL /d')"
+caso13 "R13 t18 sin leer el journal"  1 "no pude leer el journal del sistema para saber si cambiaste el firewall" "${info13}" "$(adentro13 's/^JOURNAL .*/JOURNAL 0/')"
+BASH_CASO=/bin/bash \
+caso13 "R13 t18 firewall cambiado en /bin/bash" 1 "después del arranque cambiaste el firewall sin recargarlo" "${info13}" "$(adentro13 's#^FIREWALL .*#FIREWALL enabled|active|1|/bin/firewall-cmd --add-port=8013/tcp#')"
+web otro
+caso13 "R13 t18 otra página"          1 "contestó 200, pero con «<h1>otra cosa</h1>»" "${info13}" "$(adentro13)"
+web r13
+# Reiniciaste después de los cambios
+caso13 "R13 reinicio en verde"        0 "Ninguno de estos archivos cambió después del arranque de hoy: fstab" "${info13}" "$(adentro13)"
+caso13 "R13 fstab cambiado sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/fstab" "${info13}" "$(adentro13 's#/etc/fstab:[0-9]*#/etc/fstab:1796872300#')"
+caso13 "R13 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info13}" "$(adentro13 's/^CAMBIOS .*/CAMBIOS /')"
+caso13 "R13 cuenta 17 de 18"          1 "Tareas en verde: 17 de 18"       "${info13}" "$(adentro13 's/^GRUPO .*/GRUPO /')"
+# Sin resolver, en alma no escucha nadie en el 8013: el servidor de mentira no contesta.
+web callado
+caso13 "R13 lista sin resolver"       1 "Tareas en verde: 0 de 18"        "${info13}" "$(printf '%s\n' 'R13 entré' 'ESTADO running' 'BTIME 1796872188' 'AHORA 1796872274' 'MODO Enforcing')"
+web r13
+BASH_CASO=/bin/bash \
+caso13 "R13 todo bien en /bin/bash"   0 "Lección R13: todo en verde"      "${info13}" "$(adentro13)"
+web callado
+BASH_CASO=/bin/bash \
+caso13 "R13 lista sin resolver en /bin/bash" 1 "Tareas en verde: 0 de 18" "${info13}" "$(printf '%s\n' 'R13 entré' 'ESTADO running' 'BTIME 1796872188' 'AHORA 1796872274' 'MODO Enforcing')"
+web r13
+BASH_CASO=/bin/bash \
+caso13 "R13 t14 sin IPv6 en /bin/bash" 1 "e IPv6 «ignore »"                 "${info13}" "$(adentro13 's#|manual|fd13\\:\\:10/64|#|ignore||#')"
+# Revisión externa de agy (R13): cada caso falla con el verifica anterior.
+# A3: VirtualBox lista primero la rama entera de SnapshotName-1; con una antes-r13 mal puesta ahí y
+# otra bien puesta después (lo que pide el rojo), el anterior tomaba la primera y seguía en rojo.
+caso13 "R13 antes-r13 mal puesta y otra bien puesta" 0 "Existe «antes-r13-2», cuelga directo de «limpia» y la máquina está en su rama" "$(cambia13 's/^SnapshotName-1="antes-r13"/SnapshotName-1="antes-r01"\nSnapshotName-1-1="antes-r13"\nSnapshotName-2="antes-r13-2"/;s/^CurrentSnapshotNode=.*/CurrentSnapshotNode="SnapshotName-2-1"/')" "$(adentro13)"
+caso13 "R13 antes-r13 bien puesta y la máquina en otra rama" 1 "pero la máquina no está en su rama" "$(cambia13 's/^SnapshotName-1="antes-r13"/SnapshotName-1="antes-r13"\nSnapshotName-2="fin-r12"/;s/^CurrentSnapshotNode=.*/CurrentSnapshotNode="SnapshotName-2"/')" "$(adentro13)"
+# A1: noauto (encendida a mano después) y la swap del sistema apagada.
+caso13 "R13 t11 sin noauto y con la del sistema" 0 "sin noauto, que se encendió al arrancar, y la del sistema sigue activa" "${info13}" "$(adentro13)"
+caso13 "R13 t11 con noauto"            1 "su renglón de /etc/fstab dice «noauto»" "${info13}" "$(adentro13 's#;/dev/sdb2 defaults;#;/dev/sdb2 noauto;#')"
+caso13 "R13 t11 con defaults,noauto"   1 "su renglón de /etc/fstab dice «defaults,noauto»" "${info13}" "$(adentro13 's#;/dev/sdb2 defaults;#;/dev/sdb2 defaults,noauto;#')"
+caso13 "R13 t11 sin la swap del sistema" 1 "la swap del sistema, la del disco sda, ya no está activa" "${info13}" "$(adentro13 's#^SWAP .*#SWAP /dev/sdb2 sdb;#')"
+caso13 "R13 t11 sin swap cita el paso 3" 1 "Si te atoras: R05, pasos 3, 4 y 6" "${info13}" "$(adentro13 's#^SWAP .*#SWAP /dev/dm-1 sda;#')"
+# A2: el puerto y httpd_t, con python3-setools, sin sudo.
+caso13 "R13 t17 puerto y dominio en verde" 0 "el 8013/tcp es http_port_t y httpd_t no está en modo permisivo" "${info13}" "$(adentro13)"
+caso13 "R13 t17 httpd_t permisivo"     1 "httpd_t, el dominio de httpd, está en modo permisivo («si» en la política cargada" "${info13}" "$(adentro13 's/^SEL13 .*/SEL13 unreserved_port_t|unreserved_port_t|si|si/')"
+caso13 "R13 t17 puerto sin etiqueta"   1 "el 8013/tcp tiene la etiqueta «unreserved_port_t» en la política cargada" "${info13}" "$(adentro13 's/^SEL13 .*/SEL13 unreserved_port_t|unreserved_port_t|no|no/')"
+caso13 "R13 t17 puerto solo en la cargada" 1 "y «unreserved_port_t» en la del disco" "${info13}" "$(adentro13 's/^SEL13 .*/SEL13 http_port_t|unreserved_port_t|no|no/')"
+caso13 "R13 t17 sin setools"           1 "no pude leer la política de SELinux sin sudo" "${info13}" "$(adentro13 's/^SEL13 .*/SEL13 no/')"
+caso13 "R13 el verde dice qué lee de SELinux" 0 "de SELinux, con python3-setools, que el 8013/tcp sea http_port_t" "${info13}" "$(adentro13)"
+# A4: el grupo propio de dora y un chage que no cambió nada.
+caso13 "R13 t16 con su grupo propio"   0 "dora en ese grupo y con su grupo propio" "${info13}" "$(adentro13)"
+caso13 "R13 t16 dora con useradd -g"   1 "el grupo principal de dora es «r13equipo», no su grupo propio dora" "${info13}" "$(adentro13 's/^DORA .*/DORA dora|r13equipo|r13equipo/')"
+caso13 "R13 t16 chage que falló"       1 "pero chage no dejó en el journal que cambiara algo" "${info13}" "$(adentro13 's/^CADUCA .*/CADUCA \/bin\/chage -M 60 dora|0|espera/')"
+# M1: el verde dice lo que midió del firewall.
+caso13 "R13 t18 sin decir desde el arranque" 0 "con firewalld habilitado y encendido, y en este arranque no hay un sudo firewall-cmd que cambie algo sin recargar después" "${info13}" "$(adentro13)"
+# M2: el destino de >>, exacto, con o sin espacios.
+caso13 "R13 t6 sin espacios en >>"     0 "Tarea 6: tu crontab programa «30 2 * * 1-5 /home/alumna/bin/cuenta-lineas /etc/passwd>>/home" "${info13}" "$(adentro13 's#/etc/passwd >> /home#/etc/passwd>>/home#')"
+caso13 "R13 t6 a /r13/cuenta.log"      1 "no cuenta /etc/passwd ni agrega (>>) su salida a /home/alumna/r13/cuenta.log" "${info13}" "$(adentro13 's#>> /home/alumna/r13/cuenta.log#>> /r13/cuenta.log#')"
+caso13 "R13 t6 a cuenta.log.bak"       1 "no cuenta /etc/passwd ni agrega (>>) su salida a /home/alumna/r13/cuenta.log" "${info13}" "$(adentro13 's#/r13/cuenta.log$#/r13/cuenta.log.bak#')"
+# M6: la llave de EPEL 10 importada (con --nogpgcheck no se importa).
+caso13 "R13 t4 con la llave importada" 0 "y la llave de EPEL 10 está importada" "${info13}" "$(adentro13)"
+caso13 "R13 t4 sin la llave importada" 1 "pero la llave de EPEL 10 no está importada" "${info13}" "$(adentro13 's/^HTOP .*/HTOP si|r13-epel|/')"
+# B6: enabled y gpgcheck como los lee dnf.
+caso13 "R13 t4 con True y yes"         0 "Tarea 4: r13-epel tiene la dirección y la llave de EPEL 10 que da la tarea" "${info13}" "$(adentro13 's#/|1|1|https#/|True|yes|https#')"
+# B2: el arranque sin terminar no es «lo montaste a mano».
+caso13 "R13 t10 sin terminar el arranque" 1 "no puedo saber si /r13/xfs se montó al arrancar" "${info13}" "$(adentro13 's/^FIN .*/FIN 0/')"
+caso13 "R13 t12 sin terminar el arranque" 1 "no puedo saber si /r13/lvm se montó al arrancar" "${info13}" "$(adentro13 's/^FIN .*/FIN 0/')"
+# M7 y B3: el paso donde vive lo que se pide.
+caso13 "R13 t13 sin crecer cita el paso 6" 1 "Si te atoras: R06, pasos 5 y 6 (lvextend -r)" "${info13}" "$(adentro13 's/^LV 524288000|/LV 314572800|/')"
+caso13 "R13 t1 permisos cita el paso 3" 1 "no 640 (medí: stat %a). Si te atoras: R01, paso 3" "${info13}" "$(adentro13 's/^NOTAS 64768:391870 2 640/NOTAS 64768:391870 2 644/')"
+# Revisión web externa (R13): lo que cambió. Cada caso, contra el verifica anterior, sale distinto.
+# A01: las tareas 10 a 12 en el mismo disco (medido: con la swap en otro disco auxiliar, el anterior daba 18 de 18).
+otro13='s#^SWAP .*#SWAP /dev/dm-1 sda;/dev/sdc sdc;#;s#^SWAP_TAM .*#SWAP_TAM /dev/dm-1 2147483648;/dev/sdc 268435456;#;s#^SWAP_FSTAB .*#SWAP_FSTAB UUID=38d76768-fd08-42ef-92ec-c995be30ccb0 /dev/dm-1;UUID=ce4f8b4e-b161-4797-9330-5b53feebcc0d /dev/sdc;#;s#^SWAP_OPC .*#SWAP_OPC /dev/dm-1 defaults;/dev/sdc defaults;#;s#^SWAP_CUANDO .*#SWAP_CUANDO /dev/dm-1 14528730;/dev/sdc 14700000;#'
+caso13 "R13 t11 swap en otro disco"     1 "tu swap /dev/sdc está en el disco sdc, y la XFS de la tarea 10 en sdb" "${info13}" "$(adentro13 "${otro13}")"
+caso13 "R13 t11 la del mismo disco, con otra de más" 0 "Tarea 11: hay una swap activa en /dev/sdb2, de 256 MiB, en el mismo disco nuevo" "${info13}" "$(adentro13 's#^SWAP .*#SWAP /dev/dm-1 sda;/dev/sdb2 sdb;/dev/sdc sdc;#;s#^SWAP_FSTAB .*#&UUID=ce4f8b4e-b161-4797-9330-5b53feebcc0d /dev/sdc;#')"
+caso13 "R13 t12 en otro disco"          1 "vg13/lv13 vive en el disco sdc, y la XFS de la tarea 10 en sdb" "${info13}" "$(adentro13 's/^MONTA_lvm \/dev\/mapper\/vg13-lv13|ext4|sdb|/MONTA_lvm \/dev\/mapper\/vg13-lv13|ext4|sdc|/')"
+# A02: la swap encendida por el arranque, no a mano (medido: con su unidad enmascarada y swapon a mano, el anterior daba 18 de 18).
+caso13 "R13 t11 encendida al arrancar"  0 "sin noauto, que se encendió al arrancar" "${info13}" "$(adentro13)"
+caso13 "R13 t11 encendida a mano"       1 "la swap /dev/sdb2 está activa, pero no la encendió el arranque" "${info13}" "$(adentro13 's#;/dev/sdb2 14685752;#;/dev/sdb2 24589226;#')"
+caso13 "R13 t11 sin saber cuándo"       1 "la swap /dev/sdb2 está activa, pero no la encendió el arranque" "${info13}" "$(adentro13 '/^SWAP_CUANDO /d')"
+caso13 "R13 t11 sin terminar el arranque" 1 "no puedo saber si la swap /dev/sdb2 se encendió al arrancar" "${info13}" "$(adentro13 's/^FIN .*/FIN 0/')"
+# A03: la contraseña de dora, en el journal (medido: dora creada otra vez sin contraseña, o con passwd -l, el anterior daba verde).
+caso13 "R13 t16 con contraseña"         0 "a dora le pusiste contraseña con passwd y no la quitaste ni la bloqueaste con sudo" "${info13}" "$(adentro13)"
+caso13 "R13 t16 dora sin contraseña"    1 "no encontré en el journal que le pusieras contraseña a dora" "${info13}" "$(adentro13 's/^CLAVE .*/CLAVE 0|0|/')"
+caso13 "R13 t16 dora bloqueada"         1 "la contraseña de dora quedó bloqueada con «sudo /bin/passwd -l dora»" "${info13}" "$(adentro13 's#^CLAVE .*#CLAVE 1|1|/bin/passwd -l dora#')"
+caso13 "R13 t16 dora bloqueada con usermod" 1 "la contraseña de dora quedó bloqueada (lock user" "${info13}" "$(adentro13 's#^CLAVE .*#CLAVE 1|1|#')"
+caso13 "R13 t16 dora sin contraseña tras passwd -d" 1 "«sudo /bin/passwd -d dora» se la quitó" "${info13}" "$(adentro13 's#^CLAVE .*#CLAVE 0|0|/bin/passwd -d dora#')"
+NO_DEBE_CASO="le pusieras contraseña" \
+caso13 "R13 t16 journal ilegible no pide la contraseña" 1 "no pude leer el journal del sistema para ver la caducidad de dora" "${info13}" "$(adentro13 's/^JOURNAL .*/JOURNAL 0/;s/^CADUCA .*/CADUCA ||/;s/^CLAVE .*/CLAVE 0|0|/')"
+# A04: el verde de la 18 dice lo que no lee (medido: un 9999/tcp abierto solo en lo que corre, desde un shell de root, pasaba como «corresponde a lo guardado»).
+caso13 "R13 t18 dice lo que no lee"     0 "las reglas no las leo: un cambio desde un shell de root, o un puerto de más, no lo veo" "${info13}" "$(adentro13)"
+# A05: el verde de la 6 dice que está programado, no que corrió (medido: con cuenta.log como carpeta, verde).
+caso13 "R13 t6 no dice que corrió"      0 "no espero a las 2:30 a verlo correr" "${info13}" "$(adentro13)"
+# A06: los mensajes del script dicen algo (medido: «hola» con código 2 y «error» con código 1 daban verde).
+caso13 "R13 t5 mensaje que nombra el script" 0 "con un mensaje que nombra el script, y con 1 con un archivo que no existe, diciendo cuál" "${info13}" "$(adentro13 's#^SIN_ARG .*#SIN_ARG 2|Usage: /home/alumna/bin/cuenta-lineas FILE... |#')"
+caso13 "R13 t5 sin argumentos dice hola" 1 "la tarea pide código 2 y un mensaje de uso que nombre el script" "${info13}" "$(adentro13 's/^SIN_ARG .*/SIN_ARG 2|hola |/')"
+caso13 "R13 t5 archivo que falta dice error" 1 "la tarea pide código 1 y un mensaje que diga cuál no existe" "${info13}" "$(adentro13 's/^NO_EXISTE .*/NO_EXISTE 1|error |/')"
+caso13 "R13 t5 uso en el segundo renglón" 0 "con un mensaje que nombra el script" "${info13}" "$(adentro13 's#^SIN_ARG .*#SIN_ARG 2|falta el archivo Uso: cuenta-lineas ARCHIVO... |#')"
+# A07: la página entera (medido: con un segundo renglón, el anterior daba verde).
+caso13 "R13 t17 la página dice solo eso" 0 "sirve una página que dice solo «r13 en línea»" "${info13}" "$(adentro13)"
+caso13 "R13 t17 la página con un renglón de más" 1 "estado.html empieza con «r13 en línea», pero trae 2 renglones" "${info13}" "$(adentro13 's/^WEB .*/WEB 200|r13 en línea|2/')"
+# Lo que el verifica mide adentro (el guion que manda por SSH), para lo que la salida de mentira no
+# puede probar: los .conf de httpd y de journald, /etc/shadow, las dos salidas del script y el firewall.
+guion13() {  # guion13 «nombre» «texto que debe llevar el guion»
+  rm -f "${tmp}/guion"; printf '%s\n' "${info13}" > "${tmp}/info"; printf '%s\n' "$(adentro13)" > "${tmp}/adentro"
+  PATH="${tmp}/bin:${PATH}" VERIFICA_PUERTO_PRUEBA="${puerto}" VERIFICA_R13_PUERTO_PRUEBA="${web09}" bash ./verifica 13 alumna < /dev/null > /dev/null 2>&1
+  casos=$((casos + 1))
+  if [ -f "${tmp}/guion" ] && grep -qF -- "$2" "${tmp}/guion"; then
+    echo "✅ $1"
+  else
+    echo "❌ $1: el guion que corre adentro no lleva «$2»"; fallas=$((fallas + 1))
+  fi
+}
+guion13 "R13 vigila los .conf de httpd"    '/etc/httpd/conf.d/*.conf'
+guion13 "R13 vigila los .conf de journald" '/etc/systemd/journald.conf.d/*.conf'
+guion13 "R13 vigila /etc/shadow"           '/etc/passwd /etc/group /etc/shadow'
+guion13 "R13 lee la salida normal del script" '>"$e/out" 2>"$e/err"'
+guion13 "R13 lee el estado de firewalld"   'systemctl is-enabled firewalld'
+guion13 "R13 lee los sudo del firewall de este arranque" 'journalctl -b -q --no-pager -o cat _COMM=sudo'
+guion13 "R13 lee el último cambio de caducidad" '_COMM=sudo _COMM=chage'
+# Revisión externa de agy (R13): lo que cambió en el guion de adentro.
+guion13 "R13 la caducidad cuenta desde que existe dora" '_COMM=useradd _COMM=userdel'
+guion13 "R13 un chage -M sin su mensaje queda en espera" 'ok = \"espera\"'
+guion13 "R13 start de firewalld carga lo guardado" '(start|restart|reload) .*firewalld'
+guion13 "R13 lee la política con setools"  'echo "SEL13 no"'
+guion13 "R13 Listen sin importar mayúsculas" 'grep -hsEi "^[[:space:]]*Listen'
+guion13 "R13 vigila /etc/selinux/config"   '/etc/selinux/config'
+guion13 "R13 vigila el archivo real de r13" 'nmcli -g NAME,FILENAME connection show'
+guion13 "R13 r13 atada por MAC"            'dv=$(g GENERAL.DEVICES)'
+guion13 "R13 un comentario no cambia de archivo" 'f=\$2; s=\"\"; next}'
+guion13 "R13 lee las opciones de la swap"  'SWAP_OPC'
+guion13 "R13 lee el grupo principal de dora" 'id -ng dora'
+guion13 "R13 lee la llave de EPEL 10"      'rpm -q gpg-pubkey-e37ed158'
+# Revisión web externa (R13).
+guion13 "R13 lee cuándo se encendió cada swap" 'systemd-escape -p --suffix=swap "$k"'
+guion13 "R13 lee la contraseña de dora en el journal" 'chauthtok\\): password changed for dora'
+guion13 "R13 lee el bloqueo de usermod"     '/^lock user .dora. password/'
+guion13 "R13 lee los mensajes enteros del script" 'head -c 300 "$e/err"'
+guion13 "R13 lee la página entera"         'head -c 4096'
+guion13 "R13 un notas.txt que no es archivo no cuelga" 'test -f "$r/notas.txt" && timeout 5 od'
+guion13 "R13 un script que no es archivo no cuelga" 'timeout 5 bash -n "$s"'
+ARGUMENTOS_CASO="13" \
+caso "R13 sin usuario"           2 "Uso: bash verifica 13 tu-usuario"       "${info13}" "$(adentro13)"
+ARGUMENTOS_CASO="13 -oProxyCommand=x" \
+caso "R13 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info13}" "$(adentro13)"
+VERIFICA_R13_REENVIO_PRUEBA="8013;id" ARGUMENTOS_CASO="13 alumna" \
+caso "R13 reenvío de prueba no numérico" 2 "no es un número"              "${info13}" "$(adentro13)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -1744,5 +2178,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 1022 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 1292 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

@@ -15,6 +15,7 @@
 #   bash verifica 10 tu-usuario     (lección R10)
 #   bash verifica 11 tu-usuario     (lección R11)
 #   bash verifica 12 tu-usuario     (lección R12)
+#   bash verifica 13 tu-usuario     (lección R13)
 #
 # Solo lee: no cambia tu configuración ni tus archivos, ni en tu computadora ni en la máquina
 # virtual. Una excepción, en la R09: para comparar tu llave privada con tu .pub, crea un enlace
@@ -22,7 +23,9 @@
 # Windows no lo hace). Otra, en la R12: corre tu script ~/bin/revisa-disco cuatro veces dentro de
 # la máquina virtual (sin argumentos, con dos carpetas buenas, con un df que falla y con una
 # carpeta que no existe) para ver que acierta y que falla donde debe; lo que escribe va a una bitácora temporal (BITACORA=…) que se
-# borra al terminar, no a la tuya. Lo que sí queda son los registros de las entradas:
+# borra al terminar, no a la tuya. Otra, en la R13: corre tu script ~/bin/cuenta-lineas tres
+# veces en una carpeta temporal de la máquina virtual para comprobar sus códigos y lo que
+# escribe, y borra esa carpeta al terminar. Lo que sí queda son los registros de las entradas:
 # cada entrada por SSH, y en la R02 también el su de root, deja un evento de autenticación
 # en las bitácoras del servidor, como cualquier entrada (y uno de falla si la contraseña va
 # mal). Para mirar adentro entra por SSH (te pide tu contraseña) y lee, sin sudo;
@@ -130,6 +133,23 @@
 #        timer, con hora posterior al arranque) y que reiniciaste después de cambiar el script y
 #        las unidades. El crontab de otros usuarios (/var/spool/cron) no lo lee: pide sudo; de
 #        /etc/cron.d solo mira que no haya quedado el archivo de prueba /etc/cron.d/r12.
+#   R13: la instantánea antes-r13, que cuelgue directo de limpia, la tarjeta 2 en la red interna
+#        r13 y el reenvío del 8013; adentro, después de reiniciar, una comprobación por cada tarea
+#        de la lista (un renglón cada una, y al final cuántas salieron en verde): los enlaces y permisos
+#        de ~/r13, el archivo de grep, el .tar.bz2, el repositorio r13-epel y htop desde él, tu
+#        script ~/bin/cuenta-lineas (lo corre tres veces, en una carpeta temporal que borra: con
+#        /etc/hosts y /etc/services, sin argumentos y con un archivo que no existe), tu renglón de
+#        crontab, el target y quiet, tuned, el journal persistente desde un .conf de
+#        journald.conf.d, el disco nuevo (XFS de 512 MiB, swap de 256 MiB y LVM con ext4, los tres
+#        en el mismo disco, por UUID o etiqueta, montados y la swap encendida al arrancar, y el
+#        volumen que creció a 500 MiB), la conexión r13 en
+#        la tarjeta 2, sin puerta de enlace, y el nombre alma13, chrony y sus fuentes, las cuentas
+#        y la carpeta compartida, el sitio del 8013 dentro de alma con su etiqueta y el Listen y
+#        el DocumentRoot de los .conf de httpd, y desde tu computadora pide /estado.html por el
+#        reenvío. Las reglas del firewall y la caducidad de dora no las lee: piden sudo; del
+#        firewall busca en el journal los sudo sin recargar, y de dora, que le pusiste contraseña
+#        con passwd sin quitarla ni bloquearla con sudo, y el último sudo que le cambió la caducidad. De SELinux lee sin sudo, con python3-setools, la etiqueta del 8013 y si httpd_t
+#        está en modo permisivo; las reglas de más que hayas agregado no las ve.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -3366,6 +3386,646 @@ verifica_12() {
   fi
 }
 
+# R13: cada tarea de la lista da UN renglón, en verde o en rojo; al final, cuántas salieron en verde.
+tareas_bien=0; tareas_total=0
+tarea_si() { si "$1"; tareas_bien=$((tareas_bien + 1)); tareas_total=$((tareas_total + 1)); }
+tarea_no() { no "$1"; tareas_total=$((tareas_total + 1)); }
+# mib BYTES: los bytes en MiB, sin decimales.
+mib() { echo $(( $1 / 1048576 )); }
+# si_dnf VALOR: ¿es un «sí» para dnf? (dnf.conf(5): 1, true o yes, sin importar mayúsculas)
+si_dnf() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in 1|true|yes) return 0 ;; *) return 1 ;; esac; }
+# por_uuid CRUDO EVALUADO MONTADO: ¿el renglón de /etc/fstab dice UUID= o LABEL=, y lleva a lo montado?
+por_uuid() {
+  case "$1" in UUID=*|LABEL=*) [ -n "$2" ] && [ "$2" = "$3" ] ;; *) return 1 ;; esac
+}
+verifica_13() {
+  local usuario="${1:-}" nodo raiz fwd r13_reenvio r13_puerto btime ahora raiz_disco x y z m d t
+  local crudo evaluado montado disco fs tam fin cuando faltan cambio c falla web nmac nodos actual foto d10 w e
+  r13_reenvio="${VERIFICA_R13_REENVIO_PRUEBA:-8013}"
+  r13_puerto="${VERIFICA_R13_PUERTO_PRUEBA:-${r13_reenvio}}"
+  case "${r13_reenvio}:${r13_puerto}" in *[!0-9:]*|:*|*:) echo "El reenvío de prueba de la R13 no es un número"; exit 2 ;; esac
+
+  revisar_usuario 13 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  nota_verde="Ojo: el verde no lee las reglas del firewall (firewall-cmd pide sudo), ni las de SELinux que hayas agregado de más (semanage -l -C pide sudo), ni /etc/shadow. Del firewall ve que la página pasa y que en este arranque no quedó un cambio con sudo sin recargar; de SELinux, con python3-setools, que el 8013/tcp sea http_port_t y que httpd_t no esté en modo permisivo; de dora, lo que dice el journal: que le pusiste contraseña con passwd y no la bloqueaste con sudo, y el último sudo que cambió su caducidad (un passwd -l o -x desde un shell de root no deja huella que lo distinga), no cómo quedaron. Eso lo revisas tú con sudo, como dice «Compara tus respuestas»"
+  revisar_maquina || return
+
+  # --- La preparación: antes-r13 colgando de limpia, la tarjeta 2 y el reenvío del 8013 -----------
+  # En el árbol de instantáneas, «limpia» es la raíz (SnapshotName) y sus hijas directas se llaman
+  # SnapshotName-1, SnapshotName-2…: si antes-r13 está ahí, la tomaste justo encima de limpia.
+  # Se miran TODAS las que empiezan con antes-r13: VirtualBox lista primero la rama entera de
+  # SnapshotName-1, y quedarse con la primera dejaba en rojo para siempre a quien, como dice el
+  # rojo, tomó otra bien puesta después de una mal puesta. Sirve una hija directa de limpia en
+  # cuya rama esté la máquina (CurrentSnapshotNode es ella o cuelga de ella).
+  nodos=$(printf '%s\n' "${INFO}" | sed -n 's/^\(SnapshotName[-0-9]*\)="\(antes-r13[^"]*\)"$/\1=\2/p')
+  raiz=$(valor SnapshotName); actual=$(valor CurrentSnapshotNode); nodo=""; foto=""
+  while IFS= read -r d; do
+    [ -n "${d}" ] || continue
+    [ -n "${foto}" ] || { nodo="${d%%=*}"; foto="${d#*=}"; }
+    case "${actual}" in "${d%%=*}"|"${d%%=*}"-*) nodo="${d%%=*}"; foto="${d#*=}"; break ;; esac
+  done <<EOF
+$(printf '%s\n' "${nodos}" | grep -E '^SnapshotName-[0-9]+=')
+EOF
+  if [ -z "${nodos}" ]; then
+    no "No existe la instantánea «antes-r13» (medí: las instantáneas de ${VM}). Antes de empezar: restaura limpia y toma antes-r13"
+  elif [ "${raiz}" = "limpia" ] && [ -n "${foto}" ] && [ -n "${actual}" ] \
+       && ! case "${actual}" in "${nodo}"|"${nodo}"-*) true ;; *) false ;; esac; then
+    no "Existe «${foto}», que cuelga directo de «limpia», pero la máquina no está en su rama: la última instantánea que tomaste o restauraste es «$(valor CurrentSnapshotName)» (medí: el árbol de instantáneas de ${VM} y CurrentSnapshotNode). La lista se hace desde ${foto}: apaga, restaúrala y empieza ahí"
+  elif [ "${raiz}" = "limpia" ] && [ -n "${foto}" ]; then
+    si "Existe «${foto}», cuelga directo de «limpia» y la máquina está en su rama: empezaste desde ahí (medí: el árbol de instantáneas de ${VM} y CurrentSnapshotNode)"
+  else
+    no "Existe «antes-r13», pero no cuelga directo de «limpia» (medí: el árbol de instantáneas de ${VM}): la tomaste encima de otra, y la lista se hace desde limpia. Antes de empezar: restaura limpia y toma otra que empiece con antes-r13"
+  fi
+  if [ "$(valor nic2)" = "intnet" ] && [ "$(valor intnet2)" = "r13" ] && [ "$(valor cableconnected2)" = "on" ]; then
+    si "La tarjeta 2 está en la red interna «$(valor intnet2)», con el cable conectado (medí: nic2, intnet2 y cableconnected2)"
+  else
+    no "La tarjeta 2 dice «$(valor nic2)», en la red «$(valor intnet2)», y su cable «$(valor cableconnected2)»; la preparación la pone en la red interna «r13» con el cable conectado (medí: nic2, intnet2 y cableconnected2). Antes de empezar, con la máquina apagada: VBoxManage modifyvm ${VM} --nic2 intnet --intnet2 r13"
+  fi
+  fwd=$(printf '%s\n' "${INFO}" | grep '^Forwarding(' | sed 's/^Forwarding([0-9]*)="\(.*\)"$/\1/' \
+    | awk -F, -v p="${r13_reenvio}" '$2=="tcp" && $3=="127.0.0.1" && $4==p && $6=="8013"')
+  if [ -n "${fwd}" ]; then
+    si "El puerto ${r13_reenvio} de tu computadora, solo desde 127.0.0.1, va al 8013 de la máquina virtual (medí: las reglas Forwarding)"
+  else
+    no "No encontré el reenvío de 127.0.0.1:${r13_reenvio} al 8013 (medí: las reglas Forwarding). Antes de empezar, con la máquina apagada: VBoxManage modifyvm ${VM} --natpf1 \"web13,tcp,127.0.0.1,8013,,8013\""
+  fi
+
+  # Todo lo de adentro se lee sin sudo. Una excepción, y te la digo: corre tu script
+  # ~/bin/cuenta-lineas tres veces (con /etc/hosts y /etc/services, sin argumentos y con un archivo
+  # que no existe), en una carpeta temporal que borra al terminar; cada corrida, con 10 segundos de
+  # límite. Lo que lee de tus archivos también lleva límite (un notas.txt que fuera un FIFO dejaba
+  # a od esperando para siempre, medido); la sesión de SSH entera no tiene un límite propio.
+  entrar "${usuario}" R13 \
+    'echo "R13 entré"
+     export LC_ALL=C
+     cd /tmp 2>/dev/null
+     h=$HOME; r=$h/r13; s=$h/bin/cuenta-lineas
+     echo "ESTADO $(timeout 60 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "AHORA $(date +%s)"
+     echo "MODO $(getenforce 2>/dev/null)"
+     echo "NOTAS $(stat -c "%d:%i %h %a" "$r/notas.txt" 2>/dev/null)|$(stat -c "%d:%i %h" "$r/notas-duro.txt" 2>/dev/null)|$(test -f "$r/notas.txt" && timeout 5 od -An -tx1 "$r/notas.txt" 2>/dev/null | tr -d " \n")"
+     echo "SIMB $(stat -c %F "$r/notas-simbolico.txt" 2>/dev/null)|$(readlink "$r/notas-simbolico.txt" 2>/dev/null)|$(test -e "$r/notas-simbolico.txt" && readlink -f "$r/notas-simbolico.txt")"
+     if [ -f "$r/ssh-en-services.txt" ]; then
+       a=$(grep -E "^ssh[[:space:]]" /etc/services 2>/dev/null | sha256sum | cut -d" " -f1); b=$(sha256sum < "$r/ssh-en-services.txt" | cut -d" " -f1)
+       echo "GREP $([ "$a" = "$b" ] && echo igual || echo distinto)|$(grep -c "" "$r/ssh-en-services.txt")|$(grep -cE "^ssh[[:space:]]" /etc/services)"
+     else echo "GREP falta||"; fi
+     t=$r/red.tar.bz2
+     if [ -f "$t" ]; then
+       l=$(timeout 10 tar -tjf "$t" 2>/dev/null); c=$?
+       echo "TAR $(head -c 3 "$t" | tr -dc "A-Za-z")|$(printf "%s\n" "$l" | sed "s#^/##" | sort | tr "\n" " ")|$c"
+     else echo "TAR falta||"; fi
+     f=/etc/yum.repos.d/r13-epel.repo
+     clave() { sed -n "/^\[r13-epel\][[:space:]]*\$/,/^[[:space:]]*\[/p" "$f" 2>/dev/null | sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" | sed "s/[[:space:]]*\$//" | tail -n 1; }
+     echo "REPO $(test -r "$f" && echo si)|$(clave baseurl)|$(clave enabled)|$(clave gpgcheck)|$(clave gpgkey)"
+     echo "HTOP $(rpm -q htop >/dev/null 2>&1 && echo si)|$(timeout 20 dnf -q --disablerepo="*" repoquery --installed --qf "%{from_repo}\n" htop 2>/dev/null | grep -v "^$" | head -n 1)|$(rpm -q gpg-pubkey-e37ed158 >/dev/null 2>&1 && echo si)"
+     echo "SCRIPT $(test -f "$s" && echo archivo)|$(test -x "$s" && echo ejecutable)|$(timeout 5 bash -n "$s" >/dev/null 2>&1; echo $?)"
+     if [ -f "$s" ] && [ -x "$s" ] && e=$(mktemp -d 2>/dev/null); then
+       o=$(cd "$e" && timeout -s KILL 10 "$s" /etc/hosts /etc/services </dev/null 2>/dev/null); c=$?
+       q=$(printf "/etc/hosts %s\n/etc/services %s" "$(wc -l < /etc/hosts)" "$(wc -l < /etc/services)")
+       echo "CON_ARG $c|$([ "$o" = "$q" ] && echo igual || echo distinto)|$(printf "%s\n" "$o" | head -n 2 | tr "\n" ";")|$(printf "%s\n" "$q" | tr "\n" ";")"
+       (cd "$e" && timeout -s KILL 10 "$s" </dev/null >"$e/out" 2>"$e/err"); echo "SIN_ARG $?|$(head -c 300 "$e/err" | tr "\n|" " /")|$(head -c 300 "$e/out" | tr "\n|" " /")"
+       (cd "$e" && timeout -s KILL 10 "$s" /etc/hosts /no/existe-r13 </dev/null >"$e/out" 2>"$e/err"); echo "NO_EXISTE $?|$(head -c 300 "$e/err" | tr "\n|" " /")|$(grep -v "^/etc/hosts [0-9]*\$" "$e/out" | head -c 300 | tr "\n|" " /")"
+       rm -rf "$e"
+     fi
+     echo "CRON $(crontab -l 2>/dev/null | grep -v "^[[:space:]]*#" | grep "cuenta-lineas" | head -n 1)"
+     echo "CROND $(systemctl is-enabled crond 2>/dev/null)|$(systemctl is-active crond 2>/dev/null)"
+     echo "DEFAULT $(systemctl get-default 2>/dev/null)"
+     echo "QUIET $(tr " " "\n" < /proc/cmdline | grep -cx quiet)|$(tr " " "\n" < /etc/kernel/cmdline 2>/dev/null | grep -cx quiet)"
+     echo "TUNED $(rpm -q tuned >/dev/null 2>&1 && echo si)|$(systemctl is-enabled tuned 2>/dev/null)|$(systemctl is-active tuned 2>/dev/null)|$(timeout 10 tuned-adm active 2>/dev/null | sed -n "s/^Current active profile: //p")|$(cat /etc/tuned/profile_mode 2>/dev/null)"
+     jc=$(systemd-analyze cat-config systemd/journald.conf 2>/dev/null | awk "/^# \\/[^ ]*\\.conf\$/ {f=\$2; s=\"\"; next} /^[[:space:]]*\\[/ {s=\$0; gsub(/[[:space:]]/, \"\", s); next} s==\"[Journal]\" && /^[[:space:]]*Storage[[:space:]]*=/ {v=\$0; sub(/^[^=]*=[[:space:]]*/, \"\", v); sub(/[[:space:]]+\$/, \"\", v); val=v; de=f} END {print val \"|\" de}")
+     echo "STORAGE ${jc%%|*}"
+     echo "STORAGE_DE ${jc#*|}|$(test -e /etc/systemd/journald.conf && echo existe)"
+     mid=$(cat /etc/machine-id 2>/dev/null); if [ -n "${mid}" ] && ls "/var/log/journal/${mid}"/*.journal >/dev/null 2>&1; then echo "DIRJ si"; else echo "DIRJ no"; fi
+     echo "ARRANQUES $(timeout 20 journalctl --list-boots --no-pager 2>/dev/null | grep -cE "^ *-?[0-9]+ [0-9a-f]{32} ")"
+     echo "RAIZ $(lsblk -nrso NAME,TYPE "$(findmnt -nvo SOURCE /)" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"
+     echo "FIN $(systemctl show -p FinishTimestampMonotonic --value 2>/dev/null)"
+     for p in /r13/xfs /r13/lvm; do
+       d=$(findmnt -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)
+       k=$(lsblk -nrso NAME,TYPE "$d" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)
+       echo "MONTA_${p##*/} ${d:--}|$(findmnt -nvo FSTYPE --mountpoint "$p" 2>/dev/null | head -n 1)|$k|$(lsblk -ndo PTTYPE "/dev/$k" 2>/dev/null)|$(findmnt --fstab -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)|$(readlink -f "$(findmnt --fstab --evaluate -nvo SOURCE --mountpoint "$p" 2>/dev/null | head -n 1)" 2>/dev/null)|$(readlink -f "$d" 2>/dev/null)|$(findmnt -bnvo SIZE --mountpoint "$p" 2>/dev/null | head -n 1)|$(systemctl show -p ActiveEnterTimestampMonotonic --value "$(systemd-escape -p --suffix=mount "$p")" 2>/dev/null)|$(lsblk -bndo SIZE "$d" 2>/dev/null)"
+     done
+     echo "LV $(lsblk -bndo SIZE /dev/vg13/lv13 2>/dev/null)|$(readlink -f /dev/vg13/lv13 2>/dev/null)"
+     echo "SWAP $(swapon --show=NAME --noheadings --raw 2>/dev/null | grep "^/dev/" | while read -r d; do echo "$(readlink -f "$d") $(lsblk -nrso NAME,TYPE "$d" 2>/dev/null | awk "\$2==\"disk\" {print \$1}" | head -n 1)"; done | tr "\n" ";")"
+     echo "SWAP_TAM $(swapon --show=NAME --noheadings --raw 2>/dev/null | grep "^/dev/" | while read -r d; do echo "$(readlink -f "$d") $(lsblk -bndo SIZE "$d" 2>/dev/null)"; done | tr "\n" ";")"
+     echo "SWAP_FSTAB $(findmnt --fstab -t swap -nvo SOURCE 2>/dev/null | while read -r d; do echo "$d $(readlink -f "$(findmnt --fstab --evaluate -t swap -nvo SOURCE --source "$d" 2>/dev/null | head -n 1)" 2>/dev/null)"; done | tr "\n" ";")"
+     echo "SWAP_OPC $(findmnt --fstab -t swap -nvo SOURCE,OPTIONS 2>/dev/null | while read -r d o; do echo "$(readlink -f "$(findmnt --fstab --evaluate -t swap -nvo SOURCE --source "$d" 2>/dev/null | head -n 1)" 2>/dev/null) $o"; done | tr "\n" ";")"
+     echo "SWAP_CUANDO $(swapon --show=NAME --noheadings --raw 2>/dev/null | grep "^/dev/" | while read -r d; do k=$(readlink -f "$d"); echo "$k $(systemctl show -p ActiveEnterTimestampMonotonic --value "$(systemd-escape -p --suffix=swap "$k")" 2>/dev/null)"; done | tr "\n" ";")"
+     g() { nmcli -g "$1" connection show r13 2>/dev/null | head -n 1; }
+     # Atada por MAC, la conexión no tiene interface-name: entonces, la tarjeta donde está activa.
+     dv=$(g connection.interface-name); [ -n "$dv" ] || dv=$(g GENERAL.DEVICES)
+     echo "CON $(nmcli -g NAME connection show 2>/dev/null | grep -cx r13)|$dv|$(g connection.autoconnect)|$(g ipv4.method)|$(g ipv4.addresses)|$(g ipv6.method)|$(g ipv6.addresses)|$(g GENERAL.STATE)|$(g ipv4.gateway)"
+     echo "CON_IP $(ip -br addr show "${dv:-ninguna}" 2>/dev/null | tr -s " " | cut -d" " -f3-)"
+     echo "CON_MAC $(cat "/sys/class/net/${dv:-ninguna}/address" 2>/dev/null)"
+     echo "NAT $(ip -4 route show default 2>/dev/null | awk "/ via 10\.0\.2\.2 / {for (i=1;i<NF;i++) if (\$i==\"dev\") print \$(i+1)}" | head -n 1)"
+     echo "NOMBRE13 $(getent ahostsv4 alma13.r13.test 2>/dev/null | awk "NR==1 {print \$1}")|$(getent ahostsv4 alma13 2>/dev/null | awk "NR==1 {print \$1}")"
+     cs=$(timeout 10 chronyc -N sources 2>/dev/null)
+     echo "CHRONY $(systemctl is-enabled chronyd 2>/dev/null)|$(systemctl is-active chronyd 2>/dev/null)|$(awk "\$1==\"pool\" || \$1==\"server\" {printf \"%s \", \$2}" /etc/chrony.conf 2>/dev/null)|$(printf "%s\n" "$cs" | awk "\$1 ~ /^\^\*/ {print \$2; exit}")|$(timedatectl show -p NTPSynchronized --value 2>/dev/null)|$(printf "%s\n" "$cs" | awk "\$1 ~ /^[\^=#][-*+?x~]\$/ {print \$2}" | sort -u | tr "\n" " ")"
+     echo "GRUPO $(getent group r13equipo 2>/dev/null | cut -d: -f1)"
+     echo "DORA $(getent passwd dora 2>/dev/null | cut -d: -f1)|$(id -nG dora 2>/dev/null)|$(id -ng dora 2>/dev/null)"
+     echo "ELIO $(getent passwd elio 2>/dev/null | cut -d: -f3,7)"
+     echo "JOURNAL $(timeout 20 journalctl -q -n 1 _PID=1 -o cat 2>/dev/null | wc -l)"
+     echo "CADUCA $(timeout 20 journalctl -q --no-pager -o cat _COMM=sudo _COMM=chage _COMM=useradd _COMM=userdel 2>/dev/null | awk "
+       /COMMAND=/ { p = 0; c = \$0; sub(/.*COMMAND=/, \"\", c)
+         if (c !~ /^[^ ]*(chage|passwd) / || c !~ / dora( |\$)/ || c ~ / (-l|--list|-S|--status)( |\$)/) next
+         if (c ~ /^[^ ]*chage .*(-M|--maxdays)/) { u = c; ok = \"espera\"; p = 1; next }
+         if (c ~ /^[^ ]*passwd .*(-x|--maxdays)/) { u = c; ok = \"si\"; p = 1; next }
+         if (c ~ /^[^ ]*chage dora\$/) { ok = \"no\"; next }
+         if (c ~ /^[^ ]*chage /) p = 1
+         next }
+       /^new user: name=dora,/ || /^delete user .dora.\$/ { u = \"\"; n = 0; ok = \"\"; p = 0; next }
+       /changed password expiry for dora/ { n++; if (p) { p = 0; if (ok == \"espera\") ok = \"si\" } else ok = \"no\" }
+       END { print u \"|\" n + 0 \"|\" ok }")"
+     echo "CLAVE $(timeout 20 journalctl -q --no-pager -o cat _COMM=sudo _COMM=passwd _COMM=usermod _COMM=useradd _COMM=userdel 2>/dev/null | awk "
+       /COMMAND=/ { c = \$0; sub(/.*COMMAND=/, \"\", c)
+         if (c !~ /^[^ ]*(passwd|usermod) / || c !~ / dora( |\$)/) next
+         if (c ~ /^[^ ]*passwd .*(-l|--lock)( |\$)/ || c ~ /^[^ ]*usermod .*(-L|--lock)( |\$)/) { k = 1; u = c }
+         else if (c ~ /^[^ ]*passwd .*(-d|--delete)( |\$)/) { s = 0; k = 0; u = c }
+         else if (c ~ /^[^ ]*passwd .*(-u|--unlock)( |\$)/ || c ~ /^[^ ]*usermod .*(-U|--unlock)( |\$)/) { k = 0; u = c }
+         next }
+       /^new user: name=dora,/ || /^delete user .dora.\$/ { s = 0; k = 0; u = \"\"; next }
+       /chauthtok\\): password changed for dora\$/ { s = 1; k = 0; next }
+       /^lock user .dora. password/ { k = 1; next }
+       /^unlock user .dora. password/ { k = 0; next }
+       END { print s + 0 \"|\" k + 0 \"|\" u }")"
+     echo "COMPARTIDA $(stat -c "%U:%G %a" /srv/r13/compartida 2>/dev/null)"
+     echo "FIREWALL $(systemctl is-enabled firewalld 2>/dev/null)|$(systemctl is-active firewalld 2>/dev/null)|$(timeout 20 journalctl -b -q --no-pager -o cat _COMM=sudo 2>/dev/null | awk "
+       /COMMAND=/ { c = \$0; sub(/.*COMMAND=/, \"\", c)
+         if (c ~ /^[^ ]*firewall-cmd( |\$)/) {
+           if (c ~ / --(reload|complete-reload|runtime-to-permanent)( |\$)/) { u = 0; next }
+           if (c ~ / --(list-|query-|get-|info-|state|check-config|help|version)/ || c ~ /^[^ ]*firewall-cmd\$/) next
+           u = 1; l = c; next }
+         if (c ~ /^[^ ]*systemctl .*(start|restart|reload) .*firewalld/) { u = 0; next }
+         if (c ~ /^[^ ]*systemctl .*(stop|kill|disable|mask) .*firewalld/ || c ~ /^[^ ]*(nft|iptables|ip6tables)( |\$)/) { u = 1; l = c } }
+       END { print u + 0 \"|\" l }")"
+     echo "HTTPD $(systemctl is-enabled httpd 2>/dev/null)|$(systemctl is-active httpd 2>/dev/null)|$(ss -Hltn "sport = :8013" 2>/dev/null | grep -c .)"
+     hc="/etc/httpd/conf/httpd.conf /etc/httpd/conf.d/*.conf"
+     echo "HTTPCONF $(grep -hsEi "^[[:space:]]*Listen[[:space:]]+([^[:space:]]*:)?8013([[:space:]]|\$)" $hc | grep -c .)|$(grep -hsEi "^[[:space:]]*DocumentRoot[[:space:]]+\"?/srv/r13/web/?\"?[[:space:]]*\$" $hc | grep -c .)"
+     # La política, sin sudo, como en la R10: el tipo del 8013/tcp y si httpd_t es permisivo, en
+     # la cargada y en la del disco (la que se carga al arrancar).
+     python3 - <<"PY" 2>/dev/null || echo "SEL13 no"
+import glob, re, setools
+def puerto(p):
+    t = [str(c.context.type_) for c in p.portcons() if str(c.protocol) == "tcp" and c.ports.low <= 8013 <= c.ports.high]
+    t.sort(key=lambda x: 0 if x != "unreserved_port_t" else 1)
+    return t[0] if t else "-"
+def permisivo(p):
+    return "si" if p.lookup_type("httpd_t").ispermissive else "no"
+pols = [f for f in glob.glob("/etc/selinux/targeted/policy/policy.*") if re.search(r"/policy\.[0-9]+$", f)]
+disco = setools.SELinuxPolicy(max(pols, key=lambda f: int(f.rsplit(".", 1)[1])))
+vivo = setools.SELinuxPolicy("/sys/fs/selinux/policy")
+print("SEL13 " + "|".join([puerto(vivo), puerto(disco), permisivo(vivo), permisivo(disco)]))
+PY
+     b=$(timeout 10 curl -s http://127.0.0.1:8013/estado.html 2>/dev/null | head -c 4096)
+     echo "WEB $(timeout 10 curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8013/estado.html 2>/dev/null)|$(printf "%s\n" "$b" | head -n 1)|$(printf "%s\n" "$b" | grep -c "")"
+     echo "ETIQUETA $(stat -c %C /srv/r13/web/estado.html 2>/dev/null | cut -d: -f3)|$(matchpathcon -n /srv/r13/web/estado.html 2>/dev/null | cut -d: -f3)"
+     echo "CAMBIOS $(stat -c "%n:%Z" /etc/fstab /etc/hosts /etc/chrony.conf /etc/kernel/cmdline /etc/systemd/journald.conf /etc/systemd/journald.conf.d /etc/systemd/journald.conf.d/*.conf /etc/httpd/conf/httpd.conf /etc/httpd/conf.d/*.conf /etc/selinux/config /etc/passwd /etc/group /etc/shadow 2>/dev/null | tr "\n" " ")$(nf=$(nmcli -g NAME,FILENAME connection show 2>/dev/null | sed -n "s/^r13://p" | head -n 1); [ -z "$nf" ] || printf "%s:%s " "$(printf "%s" "$nf" | tr " " "_")" "$(stat -c %Z "$nf" 2>/dev/null)")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) no "El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). Míralas con systemctl --failed: casi siempre es un renglón de /etc/fstab o un servicio mal configurado" ;;
+    '') no "El sistema no terminó de arrancar en 60 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait)" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  if [ "$(renglon MODO)" = "Enforcing" ]; then
+    si "SELinux está en Enforcing (medí: getenforce)"
+  else
+    no "SELinux dice «$(renglon MODO)», no Enforcing (medí: getenforce). La lista se hace con SELinux encendido: regrésalo como en la R10"
+  fi
+  btime=$(renglon BTIME); ahora=$(renglon AHORA)
+  case "${btime}:${ahora}" in *[!0-9:]*|:*|*:) btime="" ;; esac
+
+  echo
+  echo "Ahora, tu lista: un renglón por tarea."
+
+  # --- 1 · Enlaces y permisos (R01) ---------------------------------------------------------------
+  x=$(renglon NOTAS); y=$(renglon SIMB)
+  set -f; set -- $(parte "${x}" 1) $(parte "${x}" 2); set +f
+  if [ -z "$(parte "${x}" 1)" ]; then
+    tarea_no "Tarea 1: no encontré ~/r13/notas.txt (medí: stat). Si te atoras: R01, pasos 3 y 4"
+  elif [ "$(parte "${x}" 3)" != "7231330a" ]; then
+    tarea_no "Tarea 1: ~/r13/notas.txt no dice solo «r13» en un renglón (medí: od, sus bytes «$(parte "${x}" 3)»). Si te atoras: R01, paso 3"
+  elif [ "${3:-}" != "640" ]; then
+    tarea_no "Tarea 1: ~/r13/notas.txt tiene permisos ${3:-?}, no 640 (medí: stat %a). Si te atoras: R01, paso 3"
+  elif [ "${1:-}" != "${4:-x}" ] || [ "${2:-}" != "2" ]; then
+    tarea_no "Tarea 1: ~/r13/notas-duro.txt no es un enlace duro de notas.txt (medí: stat, dispositivo:inodo «${1:-}» y «${4:-falta}», nombres ${2:-?}). Si te atoras: R01, paso 3"
+  elif [ "$(parte "${y}" 1)" != "symbolic link" ] || [ "$(parte "${y}" 2)" != "notas.txt" ] || [ "$(parte "${y}" 3)" != "/home/${usuario}/r13/notas.txt" ]; then
+    tarea_no "Tarea 1: ~/r13/notas-simbolico.txt no es un enlace simbólico que diga «notas.txt» y llegue a él (medí: stat %F y readlink, «$(parte "${y}" 1)», «$(parte "${y}" 2)»). Si te atoras: R01, paso 4"
+  else
+    tarea_si "Tarea 1: notas.txt dice «r13» con permisos 640, notas-duro.txt es el mismo archivo (2 nombres, un inodo) y notas-simbolico.txt apunta a notas.txt (medí: stat, od y readlink)"
+  fi
+
+  # --- 2 · grep (R01) -------------------------------------------------------------------------------
+  x=$(renglon GREP)
+  case "$(parte "${x}" 1)" in
+    igual) tarea_si "Tarea 2: ~/r13/ssh-en-services.txt tiene exactamente los $(parte "${x}" 2) renglones de /etc/services que empiezan con la palabra ssh (medí: su SHA-256 contra el de grep -E \"^ssh[[:space:]]\" /etc/services)" ;;
+    distinto) tarea_no "Tarea 2: ~/r13/ssh-en-services.txt tiene $(parte "${x}" 2) renglones y no es igual a lo que da la búsqueda, $(parte "${x}" 3) renglones (medí: su SHA-256 contra el de grep -E \"^ssh[[:space:]]\" /etc/services). Ojo con «sshell» y con lo que no empieza en ssh. Si te atoras: R01, paso 2" ;;
+    *) tarea_no "Tarea 2: no encontré ~/r13/ssh-en-services.txt (medí: test -f). Si te atoras: R01, paso 2" ;;
+  esac
+
+  # --- 3 · tar con bzip2 (R01) -----------------------------------------------------------------------
+  x=$(renglon TAR)
+  if [ "$(parte "${x}" 1)" = "falta" ]; then
+    tarea_no "Tarea 3: no encontré ~/r13/red.tar.bz2 (medí: test -f). Si te atoras: R01, pasos 1 y 6"
+  elif [ "$(parte "${x}" 1)" != "BZh" ]; then
+    tarea_no "Tarea 3: ~/r13/red.tar.bz2 no empieza como un archivo de bzip2 («BZh»), empieza con «$(parte "${x}" 1)» (medí: sus 3 primeros bytes). ¿Lo comprimiste con -z (gzip)? Si te atoras: R01, paso 6"
+  elif [ "$(parte "${x}" 3)" != "0" ]; then
+    tarea_no "Tarea 3: tar no pudo leer ~/r13/red.tar.bz2 completo (medí: tar -tjf, código $(parte "${x}" 3); 127 es que falta tar o bzip2). Si te atoras: R01, pasos 1 y 6"
+  elif [ "$(parte "${x}" 2)" != "etc/hosts etc/services " ]; then
+    tarea_no "Tarea 3: ~/r13/red.tar.bz2 tiene «$(parte "${x}" 2)», no exactamente etc/hosts y etc/services (medí: tar -tjf). Si te atoras: R01, paso 6"
+  else
+    tarea_si "Tarea 3: ~/r13/red.tar.bz2 es un tar con bzip2 y trae /etc/hosts y /etc/services (medí: sus 3 primeros bytes y tar -tjf)"
+  fi
+
+  # --- 4 · Un repositorio y un paquete (R04) ---------------------------------------------------------
+  x=$(renglon REPO); y=$(renglon HTOP)
+  # La dirección y la llave, completas: las que da la tarea, con $basearch tal cual (la barra
+  # final de la dirección no cambia nada). Un patrón «*/epel/10/*» aprobaba un espejo cualquiera.
+  case "$(parte "${x}" 2)|$(parte "${x}" 5)" in
+    'https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch/|https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10'|\
+    'https://dl.fedoraproject.org/pub/epel/10/Everything/$basearch|https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10') z=si ;;
+    *) z=no ;;
+  esac
+  if [ "$(parte "${x}" 1)" != "si" ]; then
+    tarea_no "Tarea 4: no encontré /etc/yum.repos.d/r13-epel.repo (medí: test -r). Si te atoras: R04, paso 3"
+  elif [ "${z}" != "si" ] || ! si_dnf "$(parte "${x}" 3)" || ! si_dnf "$(parte "${x}" 4)"; then
+    tarea_no "Tarea 4: en [r13-epel] leí baseurl «$(parte "${x}" 2)», enabled «$(parte "${x}" 3)», gpgcheck «$(parte "${x}" 4)» y gpgkey «$(parte "${x}" 5)»: la tarea pide la dirección y la llave de EPEL 10 que da, letra por letra, enabled=1 y gpgcheck=1 (medí: el archivo .repo). Si te atoras: R04, paso 3"
+  elif [ "$(parte "${y}" 1)" != "si" ]; then
+    tarea_no "Tarea 4: el repositorio está bien escrito, pero htop no está instalado (medí: rpm -q htop). Si te atoras: R04, paso 3"
+  elif [ "$(parte "${y}" 2)" != "r13-epel" ]; then
+    tarea_no "Tarea 4: htop está instalado, pero desde «$(parte "${y}" 2)», no desde r13-epel (medí: dnf repoquery --installed, from_repo). Si te atoras: R04, paso 3"
+  elif [ "$(parte "${y}" 3)" != "si" ]; then
+    tarea_no "Tarea 4: htop se instaló desde r13-epel, pero la llave de EPEL 10 no está importada (medí: rpm -q gpg-pubkey-e37ed158): con gpgcheck, dnf la importa al instalar; sin ella, la firma no se comprobó (¿--nogpgcheck, o gpgcheck=0 al instalar?). Si te atoras: R04, paso 3"
+  else
+    tarea_si "Tarea 4: r13-epel tiene la dirección y la llave de EPEL 10 que da la tarea, encendido y con gpgcheck, htop se instaló desde ahí y la llave de EPEL 10 está importada (medí: el archivo .repo, dnf repoquery --installed y rpm -q gpg-pubkey-e37ed158)"
+  fi
+
+  # --- 5 · Un script (R12) ---------------------------------------------------------------------------
+  x=$(renglon SCRIPT); y=$(renglon CON_ARG); z=$(renglon SIN_ARG); m=$(renglon NO_EXISTE)
+  if [ "$(parte "${x}" 1)" != "archivo" ]; then
+    tarea_no "Tarea 5: no encontré ~/bin/cuenta-lineas (medí: test -f). Si te atoras: R12, paso 1"
+  elif [ "$(parte "${x}" 2)" != "ejecutable" ]; then
+    tarea_no "Tarea 5: ~/bin/cuenta-lineas existe, pero no se puede ejecutar (medí: test -x). Si te atoras: R12, paso 1 (chmod)"
+  elif [ "$(parte "${x}" 3)" != "0" ]; then
+    tarea_no "Tarea 5: bash -n encuentra un error de escritura en ~/bin/cuenta-lineas (medí: bash -n, código $(parte "${x}" 3)). Córrelo tú: te dice el renglón. Si te atoras: R12, paso 1"
+  elif [ "$(parte "${y}" 1)" = "137" ] || [ "$(parte "${z}" 1)" = "137" ] || [ "$(parte "${m}" 1)" = "137" ]; then
+    tarea_no "Tarea 5: tu script no terminó en 10 segundos en alguna corrida y lo corté (medí: timeout 10). ¿Espera algo del teclado? Si te atoras: R12, paso 1"
+  elif [ "$(parte "${y}" 1)" != "0" ] || [ "$(parte "${y}" 2)" != "igual" ]; then
+    tarea_no "Tarea 5: con /etc/hosts y /etc/services, tu script terminó con código «$(parte "${y}" 1)» e imprimió «$(parte "${y}" 3)»; esperaba código 0 y «$(parte "${y}" 4)» (medí: lo corrí). Si te atoras: R12, paso 1"
+  # Un mensaje cualquiera («hola», «error») pasaba: el de uso tiene que nombrar el script, y el del
+  # archivo que falta, ese archivo (en cualquier idioma, y por cualquiera de las dos salidas).
+  elif [ "$(parte "${z}" 1)" != "2" ] || ! case "$(parte "${z}" 2)$(parte "${z}" 3)" in *cuenta-lineas*) true ;; *) false ;; esac; then
+    tarea_no "Tarea 5: sin argumentos, tu script terminó con código «$(parte "${z}" 1)» y dijo «$(parte "${z}" 2)$(parte "${z}" 3)»: la tarea pide código 2 y un mensaje de uso que nombre el script, como «Uso: cuenta-lineas ARCHIVO...» (medí: lo corrí sin argumentos, y leí la salida de errores y la normal). Si te atoras: R12, paso 1"
+  elif [ "$(parte "${m}" 1)" != "1" ] || ! case "$(parte "${m}" 2)$(parte "${m}" 3)" in */no/existe-r13*) true ;; *) false ;; esac; then
+    tarea_no "Tarea 5: con un archivo que no existe, tu script terminó con código «$(parte "${m}" 1)» y dijo «$(parte "${m}" 2)$(parte "${m}" 3)»: la tarea pide código 1 y un mensaje que diga cuál no existe, /no/existe-r13 (medí: lo corrí con /etc/hosts /no/existe-r13, y leí la salida de errores y la normal). Si te atoras: R12, paso 1"
+  else
+    tarea_si "Tarea 5: ~/bin/cuenta-lineas cuenta bien («$(parte "${y}" 3)»), y falla con código 2 sin argumentos, con un mensaje que nombra el script, y con 1 con un archivo que no existe, diciendo cuál (medí: lo corrí tres veces)"
+  fi
+
+  # --- 6 · cron (R12) --------------------------------------------------------------------------------
+  x=$(renglon CRON)
+  set -f; set -- ${x}; set +f
+  y="${1:-} ${2:-} ${3:-} ${4:-} ${5:-}"
+  # cronie acepta varias formas de lo mismo (man 5 crontab): «02» es la hora 2, y de lunes a
+  # viernes se escribe 1-5, mon-fri (sin importar mayúsculas) o 1,2,3,4,5. Se comparan los días
+  # que nombra el campo, no su texto: t lleva la lista de días (0 a 6; el 7 es domingo, como el 0).
+  t=$(printf '%s' "${5:-}" | tr 'A-Z' 'a-z' | awk -F, '
+    BEGIN { split("sun mon tue wed thu fri sat", n, " "); for (i = 1; i <= 7; i++) d[n[i]] = i - 1 }
+    { for (i = 1; i <= NF; i++) {
+        a = $i; b = $i
+        if (index($i, "-") > 0) { a = substr($i, 1, index($i, "-") - 1); b = substr($i, index($i, "-") + 1) }
+        if (a in d) a = d[a]; if (b in d) b = d[b]
+        if (a !~ /^[0-9]+$/ || b !~ /^[0-9]+$/ || a + 0 > b + 0 || b + 0 > 7) { print "x"; exit }
+        for (j = a + 0; j <= b + 0; j++) s[j % 7] = 1
+      }
+      o = ""; for (j = 0; j < 7; j++) if (j in s) o = o j; print o }')
+  case "${6:-}" in "/home/${usuario}/bin/cuenta-lineas"|'$HOME/bin/cuenta-lineas'|'~/bin/cuenta-lineas') z=si ;; *) z=no ;; esac
+  # Lo que sigue al script: >> con o sin espacios alrededor, sin comillas, y como destino solo
+  # tu ~/r13/cuenta.log (un «*/r13/cuenta.log» aprobaba /r13/cuenta.log, la carpeta de root).
+  d=$(shift 6 2>/dev/null && printf '%s' "$*" | sed 's/[[:space:]]*>>[[:space:]]*/ >> /g; s/"//g')
+  case " ${d} " in
+    " /etc/passwd >> /home/${usuario}/r13/cuenta.log "|" /etc/passwd >> /home/${usuario}/r13/cuenta.log 2>&1 "|\
+    ' /etc/passwd >> $HOME/r13/cuenta.log '|' /etc/passwd >> $HOME/r13/cuenta.log 2>&1 '|\
+    ' /etc/passwd >> ${HOME}/r13/cuenta.log '|' /etc/passwd >> ${HOME}/r13/cuenta.log 2>&1 '|\
+    ' /etc/passwd >> ~/r13/cuenta.log '|' /etc/passwd >> ~/r13/cuenta.log 2>&1 ') m=si ;;
+    *) m=no ;;
+  esac
+  if [ -z "${x}" ]; then
+    tarea_no "Tarea 6: tu crontab no tiene un renglón con cuenta-lineas (medí: crontab -l). Si te atoras: R12, paso 3"
+  elif ! printf '%s\n' "${1:-}" | grep -qE '^0*30$' || ! printf '%s\n' "${2:-}" | grep -qE '^0*2$' \
+       || [ "${3:-}|${4:-}|${t}" != "*|*|12345" ]; then
+    tarea_no "Tarea 6: tu renglón de cron empieza con «${y}», que no es a las 2:30 de lunes a viernes, como «30 2 * * 1-5» o «30 2 * * mon-fri» (medí: crontab -l). Si te atoras: R12, paso 3"
+  elif [ "${z}" != "si" ]; then
+    tarea_no "Tarea 6: tu renglón de cron llama a «${6:-}», sin la ruta completa /home/${usuario}/bin/cuenta-lineas: cron no lee tu PATH (medí: crontab -l). Si te atoras: R12, paso 3"
+  elif [ "${m}" != "si" ]; then
+    tarea_no "Tarea 6: tu renglón de cron, «${x}», no cuenta /etc/passwd ni agrega (>>) su salida a /home/${usuario}/r13/cuenta.log, que también puedes escribir \$HOME/r13/cuenta.log o ~/r13/cuenta.log (medí: crontab -l). Si te atoras: R12, paso 3"
+  elif [ "$(renglon CROND)" != "enabled|active" ]; then
+    tarea_no "Tarea 6: tu renglón está bien, pero crond dice «$(renglon CROND)» (arranque|ahora): sin él, nada corre (medí: systemctl is-enabled y is-active). sudo systemctl enable --now crond"
+  else
+    tarea_si "Tarea 6: tu crontab programa «${x}», a las 2:30 de lunes a viernes, y crond está habilitado y encendido; no espero a las 2:30 a verlo correr (medí: crontab -l y systemctl)"
+  fi
+
+  # --- 7 · El arranque: target y quiet (R02) ---------------------------------------------------------
+  x=$(renglon QUIET)
+  if [ "$(renglon DEFAULT)" != "multi-user.target" ]; then
+    tarea_no "Tarea 7: el target de arranque es «$(renglon DEFAULT)», no multi-user.target (medí: systemctl get-default). Si te atoras: R02, paso 2"
+  elif [ "$(parte "${x}" 2)" = "0" ] || [ -z "$(parte "${x}" 2)" ]; then
+    tarea_no "Tarea 7: /etc/kernel/cmdline no trae quiet: un kernel nuevo arrancaría sin él (medí: las palabras de /etc/kernel/cmdline). Si te atoras: R02, paso 6 (grubby --update-kernel=ALL)"
+  elif [ "$(parte "${x}" 1)" = "0" ]; then
+    tarea_no "Tarea 7: quiet está guardado, pero no en el arranque de hoy (medí: /proc/cmdline). Reinicia y vuelve a correr el verifica. Si te atoras: R02, paso 6"
+  else
+    tarea_si "Tarea 7: arranca en multi-user.target y con quiet, hoy y en lo guardado para los kernels nuevos (medí: systemctl get-default, /proc/cmdline y /etc/kernel/cmdline)"
+  fi
+
+  # --- 8 · tuned (R03) -------------------------------------------------------------------------------
+  x=$(renglon TUNED)
+  if [ "$(parte "${x}" 1)" != "si" ]; then
+    tarea_no "Tarea 8: tuned no está instalado (medí: rpm -q tuned). Si te atoras: R03, paso 4"
+  elif [ "$(parte "${x}" 2)|$(parte "${x}" 3)" != "enabled|active" ]; then
+    tarea_no "Tarea 8: tuned dice «$(parte "${x}" 2)|$(parte "${x}" 3)» (arranque|ahora), no enabled|active (medí: systemctl). Si te atoras: R03, paso 4"
+  elif [ "$(parte "${x}" 4)" != "virtual-guest" ] || [ "$(parte "${x}" 5)" != "manual" ]; then
+    tarea_no "Tarea 8: el perfil activo es «$(parte "${x}" 4)», en modo «$(parte "${x}" 5)»; la tarea pide virtual-guest, elegido a mano (medí: tuned-adm active y /etc/tuned/profile_mode). Si te atoras: R03, paso 4"
+  else
+    tarea_si "Tarea 8: tuned está habilitado y encendido, con el perfil virtual-guest elegido a mano (medí: systemctl, tuned-adm active y /etc/tuned/profile_mode)"
+  fi
+
+  # --- 9 · El journal que sobrevive (R03) ------------------------------------------------------------
+  x=$(renglon ARRANQUES); y=$(renglon STORAGE_DE)
+  if [ "$(renglon STORAGE)" != "persistent" ]; then
+    tarea_no "Tarea 9: la configuración de journald dice Storage=«$(renglon STORAGE)», no persistent (medí: systemd-analyze cat-config systemd/journald.conf). Si te atoras: R03, paso 6"
+  elif ! case "$(parte "${y}" 1)" in /etc/systemd/journald.conf.d/*.conf) true ;; *) false ;; esac; then
+    tarea_no "Tarea 9: Storage=persistent sale de «$(parte "${y}" 1)», no de un archivo propio en /etc/systemd/journald.conf.d/ (medí: systemd-analyze cat-config, de qué archivo sale el último Storage). Si te atoras: R03, paso 6"
+  elif [ "$(parte "${y}" 2)" = "existe" ]; then
+    tarea_no "Tarea 9: existe /etc/systemd/journald.conf, y la tarea pide no tocarlo: en AlmaLinux 10 no viene (el de fábrica está en /usr/lib/systemd/journald.conf). Deja tu Storage solo en journald.conf.d/ (medí: test -e). Si te atoras: R03, paso 6"
+  elif [ "$(renglon DIRJ)" != "si" ]; then
+    tarea_no "Tarea 9: dice persistent, pero no hay bitácoras en /var/log/journal (medí: ls). Reinicia o corre sudo systemctl restart systemd-journald. Si te atoras: R03, paso 6"
+  elif [ "${x:-0}" -lt 2 ] 2>/dev/null || [ -z "${x}" ]; then
+    tarea_no "Tarea 9: el journal guarda ${x:-0} arranque(s): para ver que sobrevive al reinicio hacen falta 2 o más (medí: journalctl --list-boots). Reinicia y vuelve a correr el verifica. Si te atoras: R03, paso 6"
+  else
+    tarea_si "Tarea 9: el journal es persistente, desde $(parte "${y}" 1) y sin /etc/systemd/journald.conf, y guarda ${x} arranques (medí: systemd-analyze cat-config, test -e, /var/log/journal y journalctl --list-boots)"
+  fi
+
+  # --- 10 a 13 · Disco nuevo: XFS, swap, LVM y crecer (R05 y R06) -----------------------------------
+  raiz_disco=$(renglon RAIZ); fin=$(renglon FIN)
+  # al_arrancar CUANDO: ¿se montó antes de que el sistema terminara de arrancar?
+  al_arrancar() { case "$1:${fin}" in *[!0-9:]*|:*|*:) return 1 ;; esac; [ "$1" -gt 0 ] && [ "$1" -le "${fin}" ]; }
+  x=$(renglon MONTA_xfs)
+  montado=$(parte "${x}" 7); disco=$(parte "${x}" 3)
+  if [ "$(parte "${x}" 1)" = "-" ] || [ -z "$(parte "${x}" 1)" ]; then
+    tarea_no "Tarea 10: no hay nada montado en /r13/xfs (medí: findmnt). Si te atoras: R05, pasos 3 a 6"
+  elif [ "$(parte "${x}" 2)" != "xfs" ]; then
+    tarea_no "Tarea 10: /r13/xfs tiene «$(parte "${x}" 2)», no xfs (medí: findmnt). Si te atoras: R05, paso 4"
+  elif [ -z "${disco}" ] || [ -z "${raiz_disco}" ] || [ "${disco}" = "${raiz_disco}" ]; then
+    tarea_no "Tarea 10: /r13/xfs viene de «$(parte "${x}" 1)», en el disco «${disco:-?}», que no es un disco nuevo distinto del sistema («${raiz_disco:-?}») (medí: findmnt y lsblk). Si te atoras: R05, paso 1"
+  elif [ "$(parte "${x}" 4)" != "gpt" ]; then
+    tarea_no "Tarea 10: el disco ${disco} tiene tabla «$(parte "${x}" 4)», no gpt (medí: lsblk -o PTTYPE). Si te atoras: R05, paso 3"
+  elif [ "$(parte "${x}" 10)" != "536870912" ]; then
+    tarea_no "Tarea 10: la partición de /r13/xfs, ${montado}, mide «$(parte "${x}" 10)» bytes, no 512 MiB (536870912) (medí: lsblk -b). Si te atoras: R05, paso 3"
+  elif ! por_uuid "$(parte "${x}" 5)" "$(parte "${x}" 6)" "${montado}"; then
+    tarea_no "Tarea 10: /etc/fstab dice «$(parte "${x}" 5)» para /r13/xfs: la tarea pide UUID= o LABEL= que lleve a ${montado} (medí: findmnt --fstab --evaluate). Si te atoras: R05, paso 6"
+  elif [ "${fin:-0}" = "0" ]; then
+    tarea_no "Tarea 10: el sistema todavía no termina de arrancar, así que no puedo saber si /r13/xfs se montó al arrancar (medí: FinishTimestampMonotonic, «${fin:-vacío}»). Espera un poco y vuelve a correr el verifica"
+  elif ! al_arrancar "$(parte "${x}" 9)"; then
+    tarea_no "Tarea 10: /r13/xfs está montado, pero no lo montó el arranque (medí: el momento en que se activó su unidad .mount contra el fin del arranque). Reinicia y vuelve a correr el verifica. Si te atoras: R05, paso 6"
+  else
+    tarea_si "Tarea 10: /r13/xfs es XFS en ${montado}, de 512 MiB, del disco nuevo ${disco} con tabla GPT, y se montó al arrancar por $(parte "${x}" 5 | cut -d= -f1) desde /etc/fstab (medí: findmnt, lsblk y systemctl show)"
+  fi
+  # Las tareas 10 a 12 van en el MISMO disco nuevo: con dos discos de más, una XFS en uno y la swap
+  # en otro pasaban (cada una solo tenía que no estar en el del sistema).
+  d10="${disco}"
+
+  x=$(renglon SWAP); y=$(renglon SWAP_FSTAB); z=""; m=""
+  # Primero las del disco de la tarea 10; si no hay, las de cualquier disco que no sea el del sistema.
+  for t in $(printf '%s\n' "${x}" | tr ';' '\n' | awk -v r="${raiz_disco}" -v d="${d10}" 'NF==2 && $2!=r && $2!=d {print $1}') \
+           $(printf '%s\n' "${x}" | tr ';' '\n' | awk -v r="${raiz_disco}" -v d="${d10}" 'NF==2 && $2!=r && $2==d {print $1}'); do
+    # Renglón por renglón: un «*» suelto sobre todo el renglón cruzaría de una swap a otra.
+    printf '%s\n' "${y}" | tr ';' '\n' | awk -v t="${t}" '$2==t && $1 ~ /^(UUID|LABEL)=/ {e=1} END {exit !e}' && z="${t}"
+  done
+  w=""; [ -z "${z}" ] || w=$(printf '%s\n' "${x}" | tr ';' '\n' | awk -v t="${z}" '$1==t {print $2; exit}')
+  # Con fstab bien, la swap pudo no encenderse al arrancar (su unidad .swap enmascarada) y encenderse
+  # a mano con swapon: pasaba igual. Se mira cuándo se activó su unidad, como el montaje de la 10.
+  e=""; [ -z "${z}" ] || e=$(renglon SWAP_CUANDO | tr ';' '\n' | awk -v t="${z}" '$1==t {print $2; exit}')
+  [ -z "${z}" ] || m=$(renglon SWAP_TAM | tr ';' '\n' | awk -v t="${z}" '$1==t {print $2; exit}')
+  # Con noauto en /etc/fstab, la swap no se enciende al arrancar: una encendida a mano con
+  # swapon pasaba igual. Y la del sistema (la del disco raíz) se queda como estaba.
+  d=""; [ -z "${z}" ] || d=$(renglon SWAP_OPC | tr ';' '\n' | awk -v t="${z}" '$1==t {print $2; exit}')
+  if [ -n "${z}" ] && [ "${m}" != "268435456" ]; then
+    tarea_no "Tarea 11: hay una swap activa en ${z}, del disco nuevo y en /etc/fstab, pero mide «${m}» bytes, no 256 MiB (268435456) (medí: lsblk -b). Si te atoras: R05, paso 3"
+  elif [ -n "${z}" ] && [ -n "${d10}" ] && [ "${w}" != "${d10}" ]; then
+    tarea_no "Tarea 11: tu swap ${z} está en el disco ${w:-?}, y la XFS de la tarea 10 en ${d10}: la lista pone las tres particiones en el mismo disco nuevo (medí: swapon --show y lsblk). Si te atoras: R05, paso 3"
+  elif [ -n "${z}" ] && printf '%s\n' "${d}" | tr ',' '\n' | grep -qx noauto; then
+    tarea_no "Tarea 11: la swap ${z} está activa, pero su renglón de /etc/fstab dice «${d}»: con noauto no se enciende al arrancar, y la encendiste a mano (medí: findmnt --fstab -t swap, sus opciones). Quita noauto, reinicia y vuelve a correr el verifica. Si te atoras: R05, paso 6"
+  elif [ -n "${z}" ] && ! printf '%s\n' "${x}" | tr ';' '\n' | awk -v r="${raiz_disco}" 'NF==2 && $2==r {e=1} END {exit !e}'; then
+    tarea_no "Tarea 11: tu swap ${z} está bien, pero la swap del sistema, la del disco ${raiz_disco:-?}, ya no está activa (medí: swapon --show y lsblk, «${x}»). La tarea la deja como estaba: revisa su renglón en /etc/fstab. Si te atoras: R05, paso 6"
+  elif [ -n "${z}" ] && [ "${fin:-0}" = "0" ]; then
+    tarea_no "Tarea 11: el sistema todavía no termina de arrancar, así que no puedo saber si la swap ${z} se encendió al arrancar (medí: FinishTimestampMonotonic, «${fin:-vacío}»). Espera un poco y vuelve a correr el verifica"
+  elif [ -n "${z}" ] && ! al_arrancar "${e}"; then
+    tarea_no "Tarea 11: la swap ${z} está activa, pero no la encendió el arranque: se encendió después, a mano (medí: el momento en que se activó su unidad .swap contra el fin del arranque). ¿Está enmascarada su unidad, o falló al arrancar? Revísalo con systemctl status, reinicia y vuelve a correr el verifica. Si te atoras: R05, paso 6"
+  elif [ -n "${z}" ]; then
+    tarea_si "Tarea 11: hay una swap activa en ${z}, de 256 MiB, en el mismo disco nuevo, que /etc/fstab nombra por UUID o etiqueta y sin noauto, que se encendió al arrancar, y la del sistema sigue activa (medí: swapon --show, lsblk, findmnt --fstab --evaluate y systemctl show)"
+  elif printf '%s\n' "${x}" | tr ';' '\n' | awk -v r="${raiz_disco}" 'NF==2 && $2!=r' | grep -q .; then
+    tarea_no "Tarea 11: hay una swap activa en el disco nuevo, pero /etc/fstab no la nombra por UUID= o LABEL= (medí: findmnt --fstab -t swap, «${y}»). Sin eso, no vuelve después de reiniciar. Si te atoras: R05, paso 6"
+  else
+    tarea_no "Tarea 11: no hay ninguna swap activa fuera del disco del sistema (medí: swapon --show y lsblk, «${x}»). Si te atoras: R05, pasos 3, 4 y 6"
+  fi
+
+  x=$(renglon MONTA_lvm); y=$(renglon LV)
+  montado=$(parte "${x}" 7); disco=$(parte "${x}" 3)
+  if [ -z "$(parte "${y}" 1)" ]; then
+    tarea_no "Tarea 12: no existe el volumen lógico vg13/lv13 (medí: lsblk /dev/vg13/lv13). Si te atoras: R06, pasos 3 y 4"
+  elif [ "$(parte "${x}" 1)" = "-" ] || [ -z "$(parte "${x}" 1)" ]; then
+    tarea_no "Tarea 12: vg13/lv13 existe, pero no hay nada montado en /r13/lvm (medí: findmnt). Si te atoras: R06, paso 4"
+  elif [ "${montado}" != "$(parte "${y}" 2)" ] || [ "$(parte "${x}" 2)" != "ext4" ]; then
+    tarea_no "Tarea 12: /r13/lvm tiene «$(parte "${x}" 2)» desde ${montado}; la tarea pide ext4 desde vg13/lv13 ($(parte "${y}" 2)) (medí: findmnt y readlink). Si te atoras: R06, paso 4 y R05, paso 4"
+  elif [ -z "${disco}" ] || [ "${disco}" = "${raiz_disco}" ]; then
+    tarea_no "Tarea 12: vg13/lv13 vive en el disco «${disco:-?}», el del sistema: la tarea lo pone en el disco nuevo (medí: lsblk). Si te atoras: R06, paso 3"
+  elif [ -n "${d10}" ] && [ "${disco}" != "${d10}" ]; then
+    tarea_no "Tarea 12: vg13/lv13 vive en el disco ${disco}, y la XFS de la tarea 10 en ${d10}: la lista pone las tres particiones en el mismo disco nuevo (medí: lsblk). Si te atoras: R06, paso 3"
+  elif ! por_uuid "$(parte "${x}" 5)" "$(parte "${x}" 6)" "${montado}"; then
+    tarea_no "Tarea 12: /etc/fstab dice «$(parte "${x}" 5)» para /r13/lvm: la tarea pide UUID= o LABEL= que lleve a vg13/lv13 (medí: findmnt --fstab --evaluate). Si te atoras: R06, paso 4"
+  elif [ "${fin:-0}" = "0" ]; then
+    tarea_no "Tarea 12: el sistema todavía no termina de arrancar, así que no puedo saber si /r13/lvm se montó al arrancar (medí: FinishTimestampMonotonic, «${fin:-vacío}»). Espera un poco y vuelve a correr el verifica"
+  elif ! al_arrancar "$(parte "${x}" 9)"; then
+    tarea_no "Tarea 12: /r13/lvm está montado, pero no lo montó el arranque (medí: el momento en que se activó su unidad .mount contra el fin del arranque). Reinicia y vuelve a correr el verifica. Si te atoras: R06, paso 4"
+  else
+    tarea_si "Tarea 12: /r13/lvm es ext4 en vg13/lv13, del mismo disco nuevo ${disco}, y se montó al arrancar por $(parte "${x}" 5 | cut -d= -f1) desde /etc/fstab (medí: findmnt, lsblk y systemctl show)"
+  fi
+  tam=$(parte "${y}" 1); fs=$(parte "${x}" 8)
+  case "${tam}:${fs}" in
+    *[!0-9:]*|:*|*:) tarea_no "Tarea 13: no pude leer el tamaño de vg13/lv13 y de su sistema de archivos (medí: lsblk -b y findmnt -b, «${tam}» y «${fs}»). Si te atoras: R06, pasos 5 y 6" ;;
+    *) if [ "${tam}" -lt 524288000 ]; then
+         tarea_no "Tarea 13: vg13/lv13 mide $(mib "${tam}") MiB, menos de 500 (medí: lsblk -b). Si te atoras: R06, pasos 5 y 6 (lvextend -r)"
+       elif [ "${tam}" -gt 524288000 ]; then
+         tarea_no "Tarea 13: vg13/lv13 mide $(mib "${tam}") MiB, más de los 500 que pide la tarea (medí: lsblk -b). Si te atoras: R06, pasos 5 y 6 (lvextend -r -L 500M)"
+       elif [ "${fs}" -lt 419430400 ]; then
+         tarea_no "Tarea 13: vg13/lv13 mide $(mib "${tam}") MiB, pero su ext4 solo $(mib "${fs}") MiB: creció el volumen y el sistema de archivos no (medí: findmnt -b contra lsblk -b). Si te atoras: R06, pasos 5 y 6 (lvextend -r, o resize2fs)"
+       else
+         tarea_si "Tarea 13: vg13/lv13 mide $(mib "${tam}") MiB y su ext4 $(mib "${fs}") MiB (medí: lsblk -b y findmnt -b; ni los 300 con que nació ni si lo desmontaste para crecerlo se ven ya)"
+       fi ;;
+  esac
+
+  # --- 14 · La tarjeta 2 y el nombre (R07) -----------------------------------------------------------
+  x=$(renglon CON); y=$(renglon CON_IP); z=$(renglon NOMBRE13)
+  nmac=$(printf '%s' "$(renglon CON_MAC)" | tr -d ':' | tr 'a-f' 'A-F')
+  m="$(parte "${x}" 7)"; m="${m//\\/}"
+  if [ "$(parte "${x}" 1)" != "1" ]; then
+    tarea_no "Tarea 14: hay $(parte "${x}" 1) conexión(es) llamada(s) r13, no una (medí: nmcli connection show). Si te atoras: R07, paso 3"
+  elif [ -z "${nmac}" ] || [ "${nmac}" != "$(valor macaddress2)" ]; then
+    tarea_no "Tarea 14: la conexión r13 está en «$(parte "${x}" 2)», que no es la tarjeta 2 (su MAC, $(valor macaddress2), no coincide con «$(renglon CON_MAC)») (medí: nmcli y /sys/class/net). Si te atoras: R07, paso 2"
+  elif [ "$(parte "${x}" 3)|$(parte "${x}" 4)|$(parte "${x}" 5)|$(parte "${x}" 6)|${m}" != "yes|manual|10.13.0.10/24|manual|fd13::10/64" ]; then
+    tarea_no "Tarea 14: la conexión r13 dice autoconnect «$(parte "${x}" 3)», IPv4 «$(parte "${x}" 4) $(parte "${x}" 5)» e IPv6 «$(parte "${x}" 6) ${m}»; la tarea pide yes, manual 10.13.0.10/24 y manual fd13::10/64 (medí: nmcli -g). Si te atoras: R07, pasos 3 y 4"
+  elif [ "$(parte "${x}" 8)" != "activated" ] || ! case " ${y} " in *" 10.13.0.10/24 "*) true ;; *) false ;; esac \
+       || ! case " ${y} " in *" fd13::10/64 "*) true ;; *) false ;; esac; then
+    tarea_no "Tarea 14: la conexión r13 está bien escrita, pero no está activa con sus dos direcciones: nmcli dice «$(parte "${x}" 8)» y $(parte "${x}" 2) tiene «${y}» (medí: nmcli -g GENERAL.STATE y ip -br addr). sudo nmcli connection up r13, y que suba sola al arrancar (autoconnect). Si te atoras: R07, paso 3"
+  elif [ -n "$(parte "${x}" 9)" ]; then
+    tarea_no "Tarea 14: la conexión r13 tiene puerta de enlace «$(parte "${x}" 9)», y la tarea la pide sin ella (medí: nmcli -g ipv4.gateway). sudo nmcli connection modify r13 ipv4.gateway \"\" y súbela otra vez. Si te atoras: R07, paso 3"
+  elif [ "$(renglon NAT)" = "$(parte "${x}" 2)" ] || [ -z "$(renglon NAT)" ]; then
+    tarea_no "Tarea 14: la ruta por omisión ya no sale por la tarjeta NAT por 10.0.2.2 (medí: ip -4 route show default, «$(renglon NAT)»). La tarea no le pone puerta a r13. Si te atoras: R07, paso 3"
+  elif [ "$(parte "${z}" 1)" != "10.13.0.10" ] || [ "$(parte "${z}" 2)" != "10.13.0.10" ]; then
+    tarea_no "Tarea 14: la tarjeta está bien, pero alma13.r13.test resuelve a «$(parte "${z}" 1)» y alma13 a «$(parte "${z}" 2)», no a 10.13.0.10 (medí: getent ahostsv4). Si te atoras: R07, paso 5 (/etc/hosts)"
+  else
+    tarea_si "Tarea 14: la conexión r13, en la tarjeta 2 ($(parte "${x}" 2)), sube sola con 10.13.0.10/24 y fd13::10/64, sin puerta de enlace, la ruta por omisión sigue por la NAT, y alma13.r13.test y alma13 resuelven a 10.13.0.10 (medí: nmcli, ip, la MAC y getent)"
+  fi
+
+  # --- 15 · chrony (R07) -----------------------------------------------------------------------------
+  x=$(renglon CHRONY)
+  if [ "$(parte "${x}" 1)|$(parte "${x}" 2)" != "enabled|active" ]; then
+    tarea_no "Tarea 15: chronyd dice «$(parte "${x}" 1)|$(parte "${x}" 2)» (arranque|ahora), no enabled|active (medí: systemctl). Si te atoras: R07, paso 6"
+  elif [ "$(parte "${x}" 3)" != "pool.ntp.org " ]; then
+    tarea_no "Tarea 15: /etc/chrony.conf tiene como fuentes «$(parte "${x}" 3)»; la tarea deja solo pool.ntp.org (medí: los renglones pool y server). Si te atoras: R07, paso 6"
+  elif [ -n "$(parte "${x}" 6)" ] && [ "$(parte "${x}" 6)" != "pool.ntp.org " ]; then
+    tarea_no "Tarea 15: /etc/chrony.conf dice solo pool.ntp.org, pero chrony usa estas fuentes: «$(parte "${x}" 6)» (medí: chronyc -N sources). ¿Otro archivo con server o pool, o un include? Si te atoras: R07, paso 6"
+  elif [ "$(parte "${x}" 4)" != "pool.ntp.org" ] || [ "$(parte "${x}" 5)" != "yes" ]; then
+    tarea_no "Tarea 15: la fuente está bien escrita, pero chrony no está sincronizado con ella todavía (medí: chronyc -N sources, la del «^*» es «$(parte "${x}" 4)», y NTPSynchronized «$(parte "${x}" 5)»). Espera un minuto y vuelve a correr el verifica; si sigue, ¿tiene internet alma? Si te atoras: R07, paso 6"
+  else
+    tarea_si "Tarea 15: chrony toma la hora solo de pool.ntp.org, la única fuente en /etc/chrony.conf y en las que usa, y está sincronizado (medí: /etc/chrony.conf, chronyc -N sources y timedatectl)"
+  fi
+
+  # --- 16 · Usuarios, grupo, caducidad y la carpeta compartida (R08) ----------------------------------
+  x=$(renglon DORA); y=$(renglon ELIO); z=$(renglon CADUCA); falla=""
+  [ "$(renglon GRUPO)" = "r13equipo" ] || falla="${falla} no existe el grupo r13equipo (getent group);"
+  if [ "$(parte "${x}" 1)" != "dora" ]; then falla="${falla} no existe dora (getent passwd);"
+  else case " $(parte "${x}" 2) " in *" r13equipo "*) ;; *) falla="${falla} dora no está en r13equipo (id -nG: «$(parte "${x}" 2)»);" ;; esac
+    [ "$(parte "${x}" 3)" = "dora" ] || falla="${falla} el grupo principal de dora es «$(parte "${x}" 3)», no su grupo propio dora: ¿useradd -g en vez de -G? (id -ng);"; fi
+  case "${y}" in 2013:/sbin/nologin|2013:/usr/sbin/nologin) ;; *) falla="${falla} elio dice «${y}», no UID 2013 con /sbin/nologin (getent passwd);" ;; esac
+  case "$(renglon COMPARTIDA)" in "root:r13equipo 2770") ;; *) falla="${falla} /srv/r13/compartida dice «$(renglon COMPARTIDA)», no root:r13equipo 2770 (stat);" ;; esac
+  # La caducidad no se lee sin sudo (/etc/shadow y chage -l la piden). Se lee el journal: el último
+  # sudo que le cambió los días a dora (chage -M o passwd -x), y si después hubo otro cambio que el
+  # journal no atribuye a un sudo (un shell de root, sudo -i): entonces no se sabe cómo quedó.
+  c=$(parte "${z}" 1)
+  if [ "$(parte "${z}" 2)" != "0" ] && [ -n "$(parte "${z}" 2)" ] && [ "$(parte "${z}" 3)" = "no" ]; then
+    if [ -n "${c}" ]; then
+      falla="${falla} después de «sudo ${c}» le cambiaste la caducidad a dora sin un sudo que diga a cuántos días (¿un shell de root o sudo -i?), y el journal no dice cómo quedó: corre sudo chage -M 60 dora, directo con sudo (journalctl);"
+    else
+      falla="${falla} el journal dice que le cambiaste la caducidad a dora, pero no a cuántos días: lo hiciste sin un sudo que lo anote (¿un shell de root o sudo -i?); corre sudo chage -M 60 dora, directo con sudo (journalctl);"
+    fi
+  elif [ -n "${c}" ] && [ "$(parte "${z}" 3)" = "espera" ]; then
+    falla="${falla} corriste «sudo ${c}», pero chage no dejó en el journal que cambiara algo: falló (¿dora todavía no existía?); córrelo otra vez, ya con la cuenta creada (journalctl);"
+  elif [ -n "${c}" ]; then
+    case " ${c} " in *" -M 60 "*|*" -M60 "*|*" --maxdays 60 "*|*" --maxdays=60 "*|*" -x 60 "*|*" -x60 "*) ;; *) falla="${falla} la última vez que le cambiaste la caducidad a dora con sudo fue «${c}», no -M 60 (journalctl);" ;; esac
+  elif [ "$(renglon JOURNAL)" = "0" ]; then
+    falla="${falla} no pude leer el journal del sistema para ver la caducidad de dora: lo lees por estar en wheel, y tras reiniciar;"
+  else
+    falla="${falla} no encontré en el journal que le cambiaras la caducidad a dora después de crear la cuenta (journalctl, chage y useradd): si lo hiciste antes de la tarea 9, se perdió al reiniciar, y si borraste y creaste otra vez a dora, se fue con la anterior; vuelve a correr sudo chage -M 60 dora;"
+  fi
+  # La contraseña tampoco se lee sin sudo: una dora sin contraseña, o bloqueada, pasaba. En el journal,
+  # passwd deja «pam_unix(passwd:chauthtok): password changed for dora» al ponerla (passwd -x, -l y -d
+  # no lo dejan, medido), y los sudo de passwd -l/-d/-u y usermod -L/-U dicen si la quitaste o bloqueaste.
+  w=$(renglon CLAVE)
+  if [ "$(renglon JOURNAL)" != "0" ]; then
+    if [ "$(parte "${w}" 1)" != "1" ]; then
+      if case " $(parte "${w}" 3) " in *" -d "*|*" --delete "*) true ;; *) false ;; esac; then
+        falla="${falla} después de ponerle contraseña a dora, «sudo $(parte "${w}" 3)» se la quitó: ponla otra vez con sudo passwd dora (journalctl);"
+      else
+        falla="${falla} no encontré en el journal que le pusieras contraseña a dora después de crear la cuenta (passwd deja «password changed for dora»; chpasswd no deja nada): ponla con sudo passwd dora (journalctl);"
+      fi
+    elif [ "$(parte "${w}" 2)" = "1" ]; then
+      if [ -n "$(parte "${w}" 3)" ]; then
+        falla="${falla} la contraseña de dora quedó bloqueada con «sudo $(parte "${w}" 3)»: desbloquéala con sudo passwd -u dora (journalctl);"
+      else
+        falla="${falla} la contraseña de dora quedó bloqueada (lock user, en el journal): desbloquéala con sudo passwd -u dora (journalctl);"
+      fi
+    fi
+  fi
+  if [ -n "${falla}" ]; then
+    tarea_no "Tarea 16:${falla%;} (medí: lo que dice entre paréntesis). Si te atoras: R08, pasos 2, 3 y 5"
+  else
+    tarea_si "Tarea 16: existen r13equipo, dora en ese grupo y con su grupo propio, y elio con UID 2013 y sin shell; /srv/r13/compartida es root:r13equipo 2770; y, según el journal, a dora le pusiste contraseña con passwd y no la quitaste ni la bloqueaste con sudo, y lo último que cambió su caducidad desde que existe fue «sudo ${c}» (medí: getent, id, stat y journalctl; cómo quedó la cuenta lo dicen sudo chage -l dora y sudo passwd -S dora)"
+  fi
+
+  # --- 17 · Un sitio en el 8013 con SELinux en Enforcing (R10) -----------------------------------------
+  x=$(renglon HTTPD); y=$(renglon WEB); z=$(renglon ETIQUETA); m=$(renglon HTTPCONF); d=$(renglon SEL13)
+  if [ "$(parte "${x}" 1)|$(parte "${x}" 2)" != "enabled|active" ]; then
+    tarea_no "Tarea 17: httpd dice «$(parte "${x}" 1)|$(parte "${x}" 2)» (arranque|ahora), no enabled|active (medí: systemctl). Si no arranca, lee su error con journalctl -u httpd -n 5: ¿la etiqueta del puerto? Si te atoras: R10, paso 3"
+  elif [ "$(parte "${x}" 3)" = "0" ]; then
+    tarea_no "Tarea 17: httpd está encendido, pero nadie escucha en el 8013 (medí: ss -ltn). ¿Listen 8013 en tu .conf? Si te atoras: R10, paso 3"
+  elif [ "$(parte "${m}" 1)" = "0" ] || [ -z "$(parte "${m}" 1)" ]; then
+    tarea_no "Tarea 17: alguien escucha en el 8013, pero los .conf de httpd no dicen Listen 8013: no es httpd quien contesta ahí (medí: httpd.conf y conf.d/*.conf). Si te atoras: R10, paso 3"
+  elif [ "$(parte "${m}" 2)" = "0" ] || [ -z "$(parte "${m}" 2)" ]; then
+    tarea_no "Tarea 17: httpd escucha en el 8013, pero ningún .conf de httpd dice DocumentRoot /srv/r13/web (medí: httpd.conf y conf.d/*.conf). Si te atoras: R10, paso 3"
+  elif [ -z "${d}" ] || [ "${d}" = "no" ]; then
+    tarea_no "Tarea 17: no pude leer la política de SELinux sin sudo (medí: python3 con setools): falta python3-setools, que llega con policycoreutils-python-utils, el paquete de semanage. Instálalo, o revisa tú con sudo semanage port -l y sudo semanage permissive -l. Si te atoras: R10, paso 3"
+  elif [ "$(parte "${d}" 3)|$(parte "${d}" 4)" != "no|no" ]; then
+    tarea_no "Tarea 17: httpd_t, el dominio de httpd, está en modo permisivo («$(parte "${d}" 3)» en la política cargada y «$(parte "${d}" 4)» en la del disco): SELinux no le niega nada aunque getenforce diga Enforcing, y la tarea lo pide encendido (medí: python3-setools). Quítalo con sudo semanage permissive -d httpd_t y etiqueta el puerto. Si te atoras: R10, paso 3"
+  elif [ "$(parte "${d}" 1)|$(parte "${d}" 2)" != "http_port_t|http_port_t" ]; then
+    tarea_no "Tarea 17: el 8013/tcp tiene la etiqueta «$(parte "${d}" 1)» en la política cargada y «$(parte "${d}" 2)» en la del disco, no http_port_t (medí: python3-setools). sudo semanage port -a -t http_port_t -p tcp 8013. Si te atoras: R10, paso 3"
+  elif [ "$(parte "${z}" 1)" != "httpd_sys_content_t" ] || [ "$(parte "${z}" 2)" != "httpd_sys_content_t" ]; then
+    tarea_no "Tarea 17: /srv/r13/web/estado.html tiene la etiqueta «$(parte "${z}" 1)» y la política dice «$(parte "${z}" 2)»: la tarea pide httpd_sys_content_t en las dos, con una regla de semanage fcontext y restorecon (medí: stat %C y matchpathcon). Si te atoras: R10, paso 4"
+  elif [ "$(parte "${y}" 1)" != "200" ] || [ "$(parte "${y}" 2)" != "r13 en línea" ]; then
+    tarea_no "Tarea 17: dentro de alma, http://127.0.0.1:8013/estado.html contestó «$(parte "${y}" 1)» con «$(parte "${y}" 2)», no 200 con «r13 en línea» (medí: curl). Si te atoras: R10, pasos 3 y 4"
+  # La página entera, no solo su primer renglón: «r13 en línea» y veinte renglones más pasaban.
+  elif [ "$(parte "${y}" 3)" != "1" ]; then
+    tarea_no "Tarea 17: dentro de alma, estado.html empieza con «r13 en línea», pero trae $(parte "${y}" 3) renglones: la tarea pide que diga solo eso, en un renglón (medí: curl, la página entera). Si te atoras: R10, paso 4"
+  else
+    tarea_si "Tarea 17: httpd arranca solo, con Listen 8013 y DocumentRoot /srv/r13/web en sus .conf, y sirve una página que dice solo «r13 en línea» en el 8013 con SELinux en Enforcing; el 8013/tcp es http_port_t y httpd_t no está en modo permisivo, en la política cargada y en la del disco; y estado.html tiene httpd_sys_content_t, la que dicta la política (medí: systemctl, ss, los .conf de httpd, python3-setools, curl dentro de alma, stat %C y matchpathcon)"
+  fi
+  web=$(parte "${y}" 1)
+
+  # --- 18 · El firewall deja pasar el 8013, desde tu computadora (R09) ----------------------------------
+  WEB_PUERTO="${r13_puerto}"
+  x=$(pide_estado)
+  case "${x}" in
+    "STATUS HTTP/"*" 200"*)
+      y=$(printf '%s\n' "${x}" | sed -n 's/^CUERPO //p')
+      z=$(renglon FIREWALL)
+      if [ "${y}" != "r13 en línea" ]; then
+        tarea_no "Tarea 18: desde tu computadora contestó 200, pero con «${y}», no «r13 en línea» (medí: pedí la página por el reenvío). ¿Otro programa en el ${r13_reenvio} de tu computadora? Si te atoras: R09, paso 5"
+      elif [ "$(parte "${z}" 1)|$(parte "${z}" 2)" != "enabled|active" ]; then
+        tarea_no "Tarea 18: desde tu computadora contesta, pero firewalld dice «$(parte "${z}" 1)|$(parte "${z}" 2)» (arranque|ahora), no enabled|active: sin él, alma no filtra nada, y la tarea pide abrir solo lo necesario (medí: systemctl is-enabled y is-active). sudo systemctl enable --now firewalld, y abre el 8013 con --permanent. Si te atoras: R09, paso 4"
+      elif [ "$(renglon JOURNAL)" = "0" ]; then
+        tarea_no "Tarea 18: desde tu computadora contesta, pero no pude leer el journal del sistema para saber si cambiaste el firewall después de arrancar: lo lees por estar en wheel (medí: journalctl)"
+      elif [ "$(parte "${z}" 3)" != "0" ]; then
+        tarea_no "Tarea 18: desde tu computadora contesta, pero después del arranque cambiaste el firewall sin recargarlo («sudo $(parte "${z}" 4)»): lo que deja pasar ahora puede no ser lo guardado, y al reiniciar se pierde (medí: los sudo de este arranque en el journal). Guárdalo con --permanent, aplica con sudo firewall-cmd --reload (o reinicia) y vuelve a correr el verifica. Si te atoras: R09, paso 5"
+      else
+        tarea_si "Tarea 18: desde tu computadora, http://127.0.0.1:${r13_reenvio}/estado.html contesta 200 con «r13 en línea», con firewalld habilitado y encendido, y en este arranque no hay un sudo firewall-cmd que cambie algo sin recargar después; las reglas no las leo: un cambio desde un shell de root, o un puerto de más, no lo veo (medí: pedí la página por el reenvío, systemctl y los sudo de este arranque en el journal)"
+      fi ;;
+    *)
+      if [ -z "${fwd}" ]; then
+        tarea_no "Tarea 18: desde tu computadora no contestó («${x%%$'\n'*}»), y falta el reenvío del ${r13_reenvio} (arriba, en la preparación) (medí: pedí la página por el reenvío)"
+      elif [ "${web}" = "200" ]; then
+        tarea_no "Tarea 18: dentro de alma el sitio contesta, y desde tu computadora no («${x%%$'\n'*}») (medí: pedí la página por el reenvío, que sí existe). Entre los dos queda el firewall de alma, que no leo sin sudo: revisa con sudo firewall-cmd --list-all que el 8013/tcp esté, también con --permanent. Si te atoras: R09, paso 5"
+      else
+        tarea_no "Tarea 18: desde tu computadora no contestó («${x%%$'\n'*}») (medí: pedí la página por el reenvío); dentro de alma tampoco contesta bien (tarea 17): arregla esa primero"
+      fi ;;
+  esac
+
+  # --- Reiniciaste después de los cambios (su ctime contra la hora del arranque) -----------------------
+  cambio=""
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || cambio="${cambio} ${c%:*}" ;;
+    esac
+  done
+  echo
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «$(renglon BTIME)»)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). La lista se comprueba después de reiniciar: sudo systemctl reboot y vuelve a correr el verifica"
+  else
+    si "Ninguno de estos archivos cambió después del arranque de hoy: fstab, hosts, chrony, el kernel, journald y sus .conf, los .conf de httpd, la configuración de SELinux, la conexión r13 y las cuentas con sus contraseñas (medí: su ctime contra btime)"
+  fi
+  echo "Tareas en verde: ${tareas_bien} de ${tareas_total}"
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -3380,13 +4040,18 @@ case "${1:-}" in
   10) leccion=10; siguiente=11; shift; verifica_10 "$@" ;;
   11) leccion=11; siguiente=12; shift; verifica_11 "$@" ;;
   12) leccion=12; siguiente=13; shift; verifica_12 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario, bash verifica 10 tu-usuario, bash verifica 11 tu-usuario o bash verifica 12 tu-usuario"; exit 2 ;;
+  13) leccion=13; siguiente=""; shift; verifica_13 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario, bash verifica 10 tu-usuario, bash verifica 11 tu-usuario, bash verifica 12 tu-usuario o bash verifica 13 tu-usuario"; exit 2 ;;
 esac
 
 echo
 if [ "${falta}" -eq 0 ]; then
   [ -z "${nota_verde}" ] || echo "${nota_verde}"
   [ -z "${salvedad}" ] || { echo "Lección R${leccion}: verde en lo que pude medir, pero ${salvedad}. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."; exit 0; }
+  if [ -z "${siguiente}" ]; then
+    echo "Lección R${leccion}: todo en verde. Es el final del curso: tu máquina virtual queda como la dejaste, y tus instantáneas también."
+    exit 0
+  fi
   echo "Lección R${leccion}: todo en verde. Deja la máquina virtual como está: la lección R${siguiente} empieza desde aquí."
   exit 0
 fi
