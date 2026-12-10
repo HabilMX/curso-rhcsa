@@ -708,7 +708,7 @@ Les chemins que contrôle le `verifica`, tous dans `~/r01` : `notas.txt` (avec 
 le dossier, regarde comment le télécharger dans « Comment on vérifie » de la R00) :
 
 ```bash
-bash verifica 01 ton-utilisateur
+bash verifica 01 tu-usuario
 ```
 
 Le `verifica` travaille en trois temps :

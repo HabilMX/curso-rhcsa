@@ -955,7 +955,7 @@ depuis `/etc/fstab`.
 **Lance le `verifica`.** Depuis le dossier du cours, dans le terminal de **ton ordinateur** :
 
 ```bash
-bash verifica 06 ton-utilisateur
+bash verifica 06 tu-usuario
 ```
 
 D'abord, il contrôle de l'extérieur la même chose que dans la R00, et que ton `antes-r06` existe. Ensuite, il entre

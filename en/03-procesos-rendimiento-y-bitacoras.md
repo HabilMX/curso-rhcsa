@@ -1003,7 +1003,7 @@ this is checked **after rebooting**.
 **Run it with the `verifica`.** From the course folder, in the terminal of **your computer**:
 
 ```bash
-bash verifica 03 your-user
+bash verifica 03 tu-usuario
 ```
 
 First it checks the same as in R00 from outside: VirtualBox, the `alma` virtual machine, its network, the `limpia`

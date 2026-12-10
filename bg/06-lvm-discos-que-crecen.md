@@ -929,7 +929,7 @@ alma r06 lvm
 **Пусни `verifica`.** От папката на курса, в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 06 tvoyat-potrebitel
+bash verifica 06 tu-usuario
 ```
 
 Първо проверява отвън същото като в R00 и дали съществува твоята `antes-r06`. После влиза **веднъж** по SSH и чете,

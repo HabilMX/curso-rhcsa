@@ -930,7 +930,7 @@ data: first move it with `pvmove`. At boot, LVM activates the group and systemd 
 **Run it with `verifica`.** From the course folder, in the terminal on **your computer**:
 
 ```bash
-bash verifica 06 your-user
+bash verifica 06 tu-usuario
 ```
 
 First it checks from outside the same things as R00, and that your `antes-r06` exists. Then it connects **once** by

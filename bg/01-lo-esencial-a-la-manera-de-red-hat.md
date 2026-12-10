@@ -692,7 +692,7 @@ cat ~/r01/respuesta.txt
 свалиш в «Как се проверява» на R00):
 
 ```bash
-bash verifica 01 tvoyat-potrebitel
+bash verifica 01 tu-usuario
 ```
 
 `verifica` работи в три такта:

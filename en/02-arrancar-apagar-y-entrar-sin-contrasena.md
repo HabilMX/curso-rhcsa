@@ -823,7 +823,7 @@ and `--info=` shows. What is saved lives in the options of the menu, in `/boot/l
 **Run it with the `verifica`.** From the course folder, in the terminal of **your computer**:
 
 ```bash
-bash verifica 02 your-user
+bash verifica 02 tu-usuario
 ```
 
 First it checks the same as in R00 from outside: VirtualBox, the `alma` virtual machine, its network, the `limpia`

@@ -409,7 +409,7 @@ hostname
 (папката се казва `curso-rhcsa-main`). Влез в нея с `cd` и в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 00 tvoyat-potrebitel
+bash verifica 00 tu-usuario
 ```
 
 `verifica` не променя конфигурацията ти и файловете ти: отваря сесия по SSH, за да чете, и като всеки вход остава в

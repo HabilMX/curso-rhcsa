@@ -696,7 +696,7 @@ Os caminhos que o `verifica` confere, todos dentro de `~/r01`: `notas.txt` (com 
 veja como baixá-la em «Como se comprova» da R00):
 
 ```bash
-bash verifica 01 nome-de-usuario
+bash verifica 01 tu-usuario
 ```
 
 O `verifica` trabalha em três tempos:

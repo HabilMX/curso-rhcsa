@@ -411,7 +411,7 @@ named snapshot is taken.
 (the folder is called `curso-rhcsa-main`). Go into it with `cd` and, in the terminal of **your computer**:
 
 ```bash
-bash verifica 00 your-user
+bash verifica 00 tu-usuario
 ```
 
 `verifica` does not change your configuration or your files: it opens an SSH session to read, and like any login, it

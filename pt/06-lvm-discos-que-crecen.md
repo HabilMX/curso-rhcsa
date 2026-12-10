@@ -930,7 +930,7 @@ dados: primeiro eles se movem com `pvmove`. Na inicialização, o LVM ativa o gr
 **Rode o `verifica`.** Na pasta do curso, no terminal do **seu computador**:
 
 ```bash
-bash verifica 06 nome-de-usuario
+bash verifica 06 tu-usuario
 ```
 
 Primeiro ele confere por fora o mesmo que na R00, e se o seu `antes-r06` existe. Depois entra **uma vez** por SSH e

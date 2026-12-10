@@ -819,7 +819,7 @@ BOOT_IMAGE=(hd0,gpt2)/vmlinuz-6.12.0-264.16.1.el10_3.aarch64 root=/dev/mapper/al
 **Пусни `verifica`.** От папката на курса, в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 02 tvoyat-potrebitel
+bash verifica 02 tu-usuario
 ```
 
 Първо проверява отвън същото като в R00: VirtualBox, виртуалната машина `alma`, мрежата ѝ, моментната снимка `limpia`

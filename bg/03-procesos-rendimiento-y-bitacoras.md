@@ -994,7 +994,7 @@ dic 03 04:55:13 alma systemd-journald[6651]: Journal stopped
 **Пусни `verifica`.** От папката на курса, в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 03 tvoyat-potrebitel
+bash verifica 03 tu-usuario
 ```
 
 Първо проверява отвън същото като в R00: VirtualBox, виртуалната машина `alma`, мрежата ѝ, моментната снимка `limpia`

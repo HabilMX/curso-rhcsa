@@ -400,7 +400,7 @@ arriscada se tira um instantâneo com nome.
 (a pasta se chama `curso-rhcsa-main`). Entre nela com `cd` e, no terminal do **seu computador**:
 
 ```bash
-bash verifica 00 nome-de-usuario
+bash verifica 00 tu-usuario
 ```
 
 O `verifica` não muda sua configuração nem seus arquivos: abre uma sessão de SSH para ler e, como qualquer

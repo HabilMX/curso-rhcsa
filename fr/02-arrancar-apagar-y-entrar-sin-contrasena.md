@@ -854,7 +854,7 @@ démarrage se vérifie **après avoir redémarré**.
 **Lance le `verifica`.** Depuis le dossier du cours, dans le terminal de **ton ordinateur** :
 
 ```bash
-bash verifica 02 ton-utilisateur
+bash verifica 02 tu-usuario
 ```
 
 D'abord, il contrôle la même chose que dans la R00, de l'extérieur : VirtualBox, la machine virtuelle `alma`, son

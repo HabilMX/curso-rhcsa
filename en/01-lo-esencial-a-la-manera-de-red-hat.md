@@ -697,7 +697,7 @@ The paths the `verifica` checks, all inside `~/r01`: `notas.txt` (with `alma 1` 
 folder yet, see how to download it in «How it is checked» of R00):
 
 ```bash
-bash verifica 01 your-user
+bash verifica 01 tu-usuario
 ```
 
 The `verifica` works in three beats:

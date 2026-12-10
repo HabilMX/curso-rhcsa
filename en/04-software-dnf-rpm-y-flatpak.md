@@ -1162,7 +1162,7 @@ operation.
 **Run it with the `verifica`.** From the course folder, in the terminal of **your computer**:
 
 ```bash
-bash verifica 04 your-user
+bash verifica 04 tu-usuario
 ```
 
 First it checks the same as in R00 from outside: VirtualBox, the `alma` virtual machine, its network, the `limpia`

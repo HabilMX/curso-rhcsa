@@ -1177,7 +1177,7 @@ l'installent, l'exécutent et la retirent ; **`--unused`** retire les runtimes 
 **Lance le `verifica`.** Depuis le dossier du cours, dans le terminal de **ton ordinateur** :
 
 ```bash
-bash verifica 04 ton-utilisateur
+bash verifica 04 tu-usuario
 ```
 
 D'abord, il contrôle de l'extérieur la même chose que dans la R00 : VirtualBox, la machine virtuelle `alma`, son

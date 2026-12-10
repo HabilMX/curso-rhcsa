@@ -1046,7 +1046,7 @@ none
 **Пусни `verifica`.** От папката на курса, в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 05 tvoyat-potrebitel
+bash verifica 05 tu-usuario
 ```
 
 Първо проверява отвън същото като в R00: VirtualBox, виртуалната машина `alma`, мрежата ѝ, моментната снимка `limpia`

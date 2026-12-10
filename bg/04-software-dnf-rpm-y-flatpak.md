@@ -1138,7 +1138,7 @@ remote за цялата система, а **`flatpak remotes`** ги избр�
 **Пусни `verifica`.** От папката на курса, в терминала на **твоя компютър**:
 
 ```bash
-bash verifica 04 tvoyat-potrebitel
+bash verifica 04 tu-usuario
 ```
 
 Първо проверява отвън същото като в R00: VirtualBox, виртуалната машина `alma`, мрежата ѝ, моментната снимка `limpia`

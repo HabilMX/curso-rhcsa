@@ -1044,7 +1044,7 @@ and check order. Before rebooting: **`sudo findmnt --verify`** (zero errors), **
 **Run it with the `verifica`.** From the course folder, in the terminal of **your computer**:
 
 ```bash
-bash verifica 05 your-user
+bash verifica 05 tu-usuario
 ```
 
 First it checks the same things as R00 from outside: VirtualBox, the `alma` virtual machine, its network, the

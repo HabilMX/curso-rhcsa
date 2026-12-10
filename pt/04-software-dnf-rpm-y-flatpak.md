@@ -1147,7 +1147,7 @@ operação.
 **Rode o `verifica`.** Na pasta do curso, no terminal do **seu computador**:
 
 ```bash
-bash verifica 04 nome-de-usuario
+bash verifica 04 tu-usuario
 ```
 
 Primeiro confere por fora o mesmo que na R00: VirtualBox, a máquina virtual `alma`, a rede dela, o instantâneo

@@ -1043,7 +1043,7 @@ reiniciando.
 **Rode o `verifica`.** Na pasta do curso, no terminal do **seu computador**:
 
 ```bash
-bash verifica 05 nome-de-usuario
+bash verifica 05 tu-usuario
 ```
 
 Primeiro ele confere por fora o mesmo que na R00: VirtualBox, a máquina virtual `alma`, a rede dela, o instantâneo

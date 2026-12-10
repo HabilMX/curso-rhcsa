@@ -428,7 +428,7 @@ changement risqué, on prend un instantané nommé.
 ordinateur** :
 
 ```bash
-bash verifica 00 ton-utilisateur
+bash verifica 00 tu-usuario
 ```
 
 `verifica` ne change ni ta configuration ni tes fichiers : il ouvre une session SSH pour lire, et comme toute

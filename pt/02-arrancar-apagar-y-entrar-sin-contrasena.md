@@ -826,7 +826,7 @@ lê sem `sudo`. O de **hoje** está em `/proc/cmdline`. Uma mudança de iniciali
 **Rode o `verifica`.** Na pasta do curso, no terminal do **seu computador**:
 
 ```bash
-bash verifica 02 nome-de-usuario
+bash verifica 02 tu-usuario
 ```
 
 Primeiro confere por fora o mesmo que na R00: VirtualBox, a máquina virtual `alma`, a rede dela, o instantâneo
