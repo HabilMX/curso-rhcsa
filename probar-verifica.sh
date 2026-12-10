@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# probar-verifica.sh — comprueba que bash verifica 00 a 10 dicen verde cuando todo está bien
+# probar-verifica.sh — comprueba que bash verifica 00 a 11 dicen verde cuando todo está bien
 # y rojo en cada cosa que puede faltar. No necesita VirtualBox: pone un VBoxManage y
 # un ssh de mentira al frente de la ruta de comandos, y un servidor que saluda como
 # SSH en un puerto libre. Si un caso que debe salir rojo sale verde, la prueba falla:
@@ -1337,6 +1337,187 @@ ARGUMENTOS_CASO="10" \
 caso "R10 sin usuario"           2 "Uso: bash verifica 10 tu-usuario"       "${info10}" "$(adentro10)"
 ARGUMENTOS_CASO="10 -oProxyCommand=x" \
 caso "R10 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info10}" "$(adentro10)"
+# --- R11: un verde y, por cada comprobación, al menos un rojo ----------------------
+# Lo que contesta la máquina virtual de la R11 cuando todo está bien: se copió de una corrida
+# real contra la máquina de prueba, tras reiniciar (las horas y los inodos son de esa corrida).
+adentro11() {  # adentro11 [sed sobre la salida buena]
+  printf '%s\n' 'R11 entré' \
+    'ESTADO running' \
+    'BTIME 1796854764' \
+    'MODO Enforcing' \
+    'NFSD enabled|active' \
+    'AUTOFS enabled|active' \
+    'AUTOFS_DESPUES network-online.target remote-fs.target basic.target systemd-journald.socket system.slice rpc-statd.service rpcbind.service sysinit.target network.target ypbind.service nfs-server.service sssd.service' \
+    'ETAB /srv/nfs/casas=127.0.0.1(rw,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,rw,secure,root_squash,no_all_squash) /srv/nfs/r11=127.0.0.1(rw,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,rw,secure,root_squash,no_all_squash) ' \
+    'SHOWMOUNT /srv/nfs/casas=127.0.0.1 /srv/nfs/r11=127.0.0.1 ' \
+    'FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,nofail' \
+    'ANTES_DATOS ' \
+    'ANTES_DIRECTO ' \
+    'ANTES_CASA ' \
+    'MAPAS /r11/auto=/etc/auto.r11 /r11/directo=/etc/auto.r11-directo /r11/casas=/etc/auto.r11-casas ' \
+    'MAPAS_TIPO /r11/auto=indirect /r11/directo=direct /r11/casas=indirect ' \
+    'FIJA_ANTES nfs4 ' \
+    'ESPERA 60' \
+    'ESPERA_DIRECTO 300' \
+    'ESPERA_CASAS 300' \
+    'MARCA_SRV escrito por nfs|alumna|8412921' \
+    'MARCA_NFS escrito por nfs|alumna|8412921' \
+    'FIJA 127.0.0.1:/srv/nfs/r11|nfs4|rw,relatime,vers=4.2,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1' \
+    'FIJA_UNIDAD /etc/fstab|active' \
+    'DATOS 127.0.0.1:/srv/nfs/r11|nfs4|rw,relatime,vers=4.2,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1' \
+    'DIRECTO 127.0.0.1:/srv/nfs/r11|nfs4|ro,relatime,vers=4.2,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1' \
+    'CASA 127.0.0.1:/srv/nfs/casas/alumna|nfs4|rw,relatime,vers=4.2,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1' \
+    'CASA_ANA 127.0.0.1:/srv/nfs/casas/ana|nfs4' \
+    'COMODIN 127.0.0.1:/srv/nfs/casas/&' \
+    'MARCA_AUTO escrito por nfs' \
+    'COLGADO ' \
+    'CAMBIOS /etc/exports:1796854743 /etc/fstab:1796854511 /etc/auto.master.d/r11.autofs:1796854743 /etc/auto.r11:1796854516 /etc/auto.r11-directo:1796854743 /etc/auto.r11-casas:1796854743 /etc/systemd/system/autofs.service.d/r11.conf:1796854736 /srv/nfs/r11/marca.txt:1796854503 /etc/systemd/system/multi-user.target.wants/nfs-server.service:1796854497 /etc/systemd/system/multi-user.target.wants/autofs.service:1796854516 ' \
+    | sed "${1:-}"
+}
+info11="${bueno_info}
+SnapshotName-1=\"antes-r11\"
+SnapshotUUID-1=\"11\""
+cambia11() { printf '%s\n' "${info11}" | sed "$1"; }
+caso11() { ARGUMENTOS_CASO="11 alumna" caso "$@"; }
+caso11 "R11 todo bien"                0 "Lección R11: todo en verde"      "${info11}" "$(adentro11)"
+caso11 "R11 el verde recuerda lo que no mide" 0 "Ojo: el verde no dice que firewalld tenga el servicio nfs" "${info11}" "$(adentro11)"
+caso11 "R11 con líneas de Windows"    0 "Lección R11: todo en verde"      "$(printf '%s\n' "${info11}" | sed 's/$/\r/')" "$(adentro11 's/$/\r/')"
+caso11 "R11 la máquina falla igual que en la R00" 1 "No existe la instantánea «limpia»" "$(cambia11 '/^SnapshotName="limpia"/d')" "$(adentro11)"
+caso11 "R11 sin entrar por SSH"       1 "No pude entrar por SSH"          "${info11}" ""
+caso11 "R11 contesta el guion de la R10" 1 "No pude entrar por SSH"       "${info11}" "$(adentro10)"
+caso11 "R11 antes-r11 en verde"       0 "Existe la instantánea «antes-r11»" "${info11}" "$(adentro11)"
+caso11 "R11 sin antes-r11"            1 "No existe la instantánea «antes-r11»" "$(cambia11 '/antes-r11/d')" "$(adentro11)"
+caso11 "R11 arranque en verde"        0 "El sistema terminó de arrancar sin fallas" "${info11}" "$(adentro11)"
+# Un renglón de fstab que no monta deja el arranque «degraded» (medido en alma): aquí es rojo.
+caso11 "R11 sistema degradado"        1 "un renglón de /etc/fstab que no monta sale ahí" "${info11}" "$(adentro11 's/^ESTADO .*/ESTADO degraded/')"
+caso11 "R11 sistema sin arrancar"     1 "Un montaje de red sin nofail puede detener el arranque" "${info11}" "$(adentro11 's/^ESTADO .*/ESTADO /')"
+caso11 "R11 enforcing en verde"       0 "SELinux sigue en Enforcing"       "${info11}" "$(adentro11)"
+caso11 "R11 permissive"               1 "SELinux dice «Permissive», no Enforcing" "${info11}" "$(adentro11 's/^MODO .*/MODO Permissive/')"
+caso11 "R11 nfs-server en verde"      0 "nfs-server arranca solo y está encendido" "${info11}" "$(adentro11)"
+caso11 "R11 nfs-server sin habilitar" 1 "nfs-server dice «disabled|active»" "${info11}" "$(adentro11 's/^NFSD .*/NFSD disabled|active/')"
+caso11 "R11 nfs-server apagado"       1 "nfs-server dice «enabled|inactive»" "${info11}" "$(adentro11 's/^NFSD .*/NFSD enabled|inactive/')"
+# Servidor detenido con /r11/fija montada (hard): la lectura se corta a los 10 s y se dice (medido en alma).
+colgado11='s/^NFSD .*/NFSD enabled|inactive/;s#^ETAB .*#ETAB #;s#^SHOWMOUNT .*#SHOWMOUNT #;s#^MARCA_NFS .*#MARCA_NFS ||#;s#^DATOS .*#DATOS #;s#^DIRECTO .*#DIRECTO #;s#^CASA .*#CASA #;s#^MARCA_AUTO .*#MARCA_AUTO #;s#^COLGADO .*#COLGADO /r11/fija/marca.txt#'
+caso11 "R11 el servidor NFS no contesta" 1 "El servidor NFS no contesta: al leer /r11/fija/marca.txt esperé 10 segundos" "${info11}" "$(adentro11 "${colgado11}")"
+NO_DEBE_CASO="no se montó nada" \
+caso11 "R11 servidor sin contestar: no inventa rojos" 1 "Lo que se lee por NFS no lo pude medir" "${info11}" "$(adentro11 "${colgado11}")"
+caso11 "R11 exportación en verde"     0 "El servidor exporta /srv/nfs/r11 a 127.0.0.1 en lectura y escritura" "${info11}" "$(adentro11)"
+caso11 "R11 exportación de solo lectura" 1 "no a 127.0.0.1 con rw"        "${info11}" "$(adentro11 's#/srv/nfs/r11=127.0.0.1([^)]*)#/srv/nfs/r11=127.0.0.1(ro,sync,wdelay,root_squash)#')"
+caso11 "R11 exportación a todos"      1 "no a 127.0.0.1 con rw"            "${info11}" "$(adentro11 's#/srv/nfs/r11=127.0.0.1(#/srv/nfs/r11=*(#')"
+# root_squash es la demostración del paso 2: etab escribe no_root_squash o all_squash si los pones (medido en alma).
+caso11 "R11 exportación con no_root_squash" 1 "/srv/nfs/r11 se exporta a 127.0.0.1 con no_root_squash" "${info11}" "$(adentro11 's#/srv/nfs/r11=127.0.0.1([^)]*)#/srv/nfs/r11=127.0.0.1(rw,sync,wdelay,hide,nocrossmnt,secure,no_root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,rw,secure,no_root_squash,no_all_squash)#')"
+caso11 "R11 casas con all_squash"     1 "/srv/nfs/casas se exporta a 127.0.0.1 con all_squash" "${info11}" "$(adentro11 's#/srv/nfs/casas=127.0.0.1([^)]*)#/srv/nfs/casas=127.0.0.1(rw,sync,wdelay,hide,nocrossmnt,secure,root_squash,all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,rw,secure,root_squash,all_squash)#')"
+# Con un espacio antes del paréntesis, etab trae el renglón bueno y otro a «*» (medido en alma).
+caso11 "R11 exporta además a todo el mundo" 1 "También exportas a «*», a todo el mundo: /srv/nfs/r11=*" "${info11}" "$(adentro11 's#^ETAB \(.*\) $#ETAB \1 /srv/nfs/r11=*(rw,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash) #')"
+caso11 "R11 exporta además a otra red" 1 "También exportas a otros clientes, no solo a 127.0.0.1: /srv/nfs/casas=192.0.2.0/24" "${info11}" "$(adentro11 's#^ETAB #ETAB /srv/nfs/casas=192.0.2.0/24(rw) #')"
+caso11 "R11 sin exportación"          1 "El servidor no exporta /srv/nfs/r11" "${info11}" "$(adentro11 's#^ETAB .*#ETAB /srv/nfs/casas=127.0.0.1(rw)#')"
+caso11 "R11 showmount no la lista"    1 "showmount -e 127.0.0.1 no lo lista" "${info11}" "$(adentro11 's#^SHOWMOUNT .*#SHOWMOUNT #')"
+caso11 "R11 exporta /"                1 "Exportas /:"                      "${info11}" "$(adentro11 's#^ETAB #ETAB /=127.0.0.1(rw) #')"
+caso11 "R11 exporta /etc"             1 "Exportas /etc:"                   "${info11}" "$(adentro11 's#^ETAB #ETAB /etc=127.0.0.1(ro) #')"
+caso11 "R11 exporta algo de /etc"     1 "Exportas /etc/ssh:"               "${info11}" "$(adentro11 's#^ETAB #ETAB /etc/ssh=127.0.0.1(ro) #')"
+caso11 "R11 casas en verde"           0 "El servidor exporta también /srv/nfs/casas a 127.0.0.1 en lectura y escritura" "${info11}" "$(adentro11)"
+# Sin rw, casas se exporta de solo lectura: el cliente la monta rw y nadie escribe (medido en alma).
+caso11 "R11 casas de solo lectura"    1 "/srv/nfs/casas se exporta a 127.0.0.1, pero sin rw: «ro»" "${info11}" "$(adentro11 's#/srv/nfs/casas=127.0.0.1([^)]*)#/srv/nfs/casas=127.0.0.1(ro,sync,wdelay,hide,nocrossmnt,secure,root_squash,no_all_squash,no_subtree_check,secure_locks,acl,no_pnfs,anonuid=65534,anongid=65534,sec=sys,ro,secure,root_squash,no_all_squash)#')"
+caso11 "R11 sin casas"                1 "El servidor no exporta /srv/nfs/casas" "${info11}" "$(adentro11 's# /srv/nfs/casas=[^ ]*##')"
+caso11 "R11 fstab en verde"           0 "si el servidor no contesta, el arranque no se detiene" "${info11}" "$(adentro11)"
+caso11 "R11 fstab con x-systemd.automount" 0 "con vers=4.2,_netdev,x-systemd.automount" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,x-systemd.automount#;s#^FIJA_ANTES .*#FIJA_ANTES autofs nfs4 #')"
+# Con x-systemd.automount, findmnt da dos renglones en /r11/fija y el primero es el de systemd
+# (salida real de alma, tras reiniciar): vale el de NFS, y quien cumplió sale en verde.
+fija_auto='FIJA systemd-1|autofs|rw,relatime,fd=55,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=4894 127.0.0.1:/srv/nfs/r11|nfs4|rw,relatime,vers=4.2,rsize=262144,wsize=262144,namlen=255,hard,fatal_neterrors=none,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=127.0.0.1,local_lock=none,addr=127.0.0.1 '
+caso11 "R11 x-systemd.automount: vale el renglón de NFS" 0 "Lección R11: todo en verde" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,x-systemd.automount#;s#^FIJA_ANTES .*#FIJA_ANTES autofs #;s#^FIJA .*#'"${fija_auto}"'#')"
+# Con x-systemd.automount, la lectura del verifica es la que monta: antes tuvo que estar el autofs de systemd.
+caso11 "R11 x-systemd.automount sin vigilar antes" 1 "pero antes de leerla systemd no la vigilaba" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,x-systemd.automount#;s#^FIJA_ANTES .*#FIJA_ANTES nfs4 #;s#^FIJA .*#'"${fija_auto}"'#')"
+BASH_CASO=/bin/bash \
+caso11 "R11 x-systemd.automount en /bin/bash" 0 "Lección R11: todo en verde" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,x-systemd.automount#;s#^FIJA_ANTES .*#FIJA_ANTES autofs #;s#^FIJA .*#'"${fija_auto}"'#')"
+caso11 "R11 x-systemd.automount sin el montaje NFS" 1 "en /r11/fija no hay un montaje NFS" "${info11}" "$(adentro11 's#^FIJA .*#FIJA systemd-1|autofs|rw,relatime,timeout=0,direct #')"
+# noauto sin x-systemd.automount: no se monta al arrancar, aunque lleve nofail (medido en alma).
+caso11 "R11 fstab con noauto y nofail" 1 "/etc/fstab trae noauto en /r11/fija" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,nofail,noauto#')"
+caso11 "R11 fstab noauto con x-systemd.automount" 0 "se monta al entrar, y si el servidor no contesta" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev,noauto,x-systemd.automount#;s#^FIJA_ANTES .*#FIJA_ANTES autofs nfs4 #')"
+caso11 "R11 fstab con nfs4"           0 "con nfs4, y con vers=4.2,_netdev,nofail" "${info11}" "$(adentro11 's#^FSTAB \([^|]*\)|nfs|#FSTAB \1|nfs4|#')"
+caso11 "R11 fstab sin nofail"         1 "sin nofail: si el servidor no contesta al arrancar" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,_netdev#')"
+# «nofailx» no es nofail: se compara la opción entera, no un pedazo.
+caso11 "R11 fstab con nofailx"        1 "sin nofail"                       "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB 127.0.0.1:/srv/nfs/r11|nfs|vers=4.2,nofailx#')"
+caso11 "R11 fstab sin renglón"        1 "/etc/fstab no tiene un renglón para /r11/fija" "${info11}" "$(adentro11 's#^FSTAB .*#FSTAB #')"
+caso11 "R11 fstab otro servidor"      1 "desde «192.0.2.10:/srv/nfs/r11»"  "${info11}" "$(adentro11 's#^FSTAB 127.0.0.1#FSTAB 192.0.2.10#')"
+caso11 "R11 fstab tipo mal escrito"   1 "con el tipo «nsf»"               "${info11}" "$(adentro11 's#^FSTAB \([^|]*\)|nfs|#FSTAB \1|nsf|#')"
+caso11 "R11 montaje en verde"         0 "/r11/fija está montada ahora por NFS (nfs4)" "${info11}" "$(adentro11)"
+caso11 "R11 montaje no activo"        1 "r11-fija.mount dice «/etc/fstab|failed»" "${info11}" "$(adentro11 's#^FIJA_UNIDAD .*#FIJA_UNIDAD /etc/fstab|failed#;s#^FIJA .*#FIJA #')"
+caso11 "R11 montado a mano, sin fstab" 1 "no está montada por la unidad de /etc/fstab" "${info11}" "$(adentro11 's#^FIJA_UNIDAD .*#FIJA_UNIDAD |active#')"
+caso11 "R11 montado con otro tipo"    1 "con «xfs», no 127.0.0.1:/srv/nfs/r11 con nfs4" "${info11}" "$(adentro11 's#^FIJA .*#FIJA /dev/mapper/almalinux-root[/srv/nfs/r11]|xfs|rw#')"
+caso11 "R11 marca en verde"           0 "son el mismo archivo: mismo texto" "${info11}" "$(adentro11)"
+# El verde no dice que se escribió por NFS: eso no se ve desde aquí (casilla).
+NO_DEBE_CASO="la escribiste por" \
+caso11 "R11 marca: no presume por dónde se escribió" 0 "son el mismo archivo" "${info11}" "$(adentro11)"
+caso11 "R11 sin marca"                1 "No encontré /srv/nfs/r11/marca.txt" "${info11}" "$(adentro11 's#^MARCA_SRV .*#MARCA_SRV |#;s#^MARCA_NFS .*#MARCA_NFS |#')"
+caso11 "R11 marca vacía"              1 "está vacío en su primer renglón" "${info11}" "$(adentro11 's#^MARCA_SRV [^|]*#MARCA_SRV #')"
+caso11 "R11 marca de nobody"          1 "es de «nobody», no de alumna"     "${info11}" "$(adentro11 's#^MARCA_SRV \([^|]*\)|alumna#MARCA_SRV \1|nobody#')"
+caso11 "R11 marca distinta por NFS"   1 "no es lo que tiene el servidor"   "${info11}" "$(adentro11 's#^MARCA_NFS .*#MARCA_NFS |#')"
+caso11 "R11 autofs en verde"          0 "autofs arranca solo y está encendido" "${info11}" "$(adentro11)"
+caso11 "R11 autofs sin habilitar"     1 "autofs dice «disabled|active»"   "${info11}" "$(adentro11 's#^AUTOFS .*#AUTOFS disabled|active#')"
+caso11 "R11 orden al apagar en verde" 0 "autofs está ordenado después de nfs-server" "${info11}" "$(adentro11)"
+caso11 "R11 sin el orden al apagar"   1 "autofs se queda hasta 3 minutos esperando desmontar" "${info11}" "$(adentro11 's#^\(AUTOFS_DESPUES .*\)nfs-server.service#\1#')"
+# Sin decir «mapa directo» ni «comodín»: /proc/mounts no los distingue (medido en alma).
+NO_DEBE_CASO="(mapa directo)" \
+caso11 "R11 mapas en verde"           0 "autofs vigila /r11/directo con un mapa directo, y /r11/auto y /r11/casas con mapas indirectos" "${info11}" "$(adentro11)"
+# Con /- cambiado por /r11/directo, el mapa sigue ahí, pero el kernel lo marca indirect (medido en alma).
+caso11 "R11 directo como indirecto"   1 "no con el tipo de mapa de la lección" "${info11}" "$(adentro11 's#/r11/directo=direct#/r11/directo=indirect#')"
+caso11 "R11 sin mapa directo"         1 "autofs no vigila: /r11/directo"  "${info11}" "$(adentro11 's#/r11/directo=/etc/auto.r11-directo##')"
+caso11 "R11 indirecto en verde"       0 "/r11/auto/datos no estaba montada; al entrar, autofs la montó por NFS" "${info11}" "$(adentro11)"
+caso11 "R11 indirecto no monta"       1 "Entré a /r11/auto/datos y no se montó nada" "${info11}" "$(adentro11 's#^DATOS .*#DATOS #')"
+# Sin nobind, con el servidor en la misma máquina, autofs enlaza en lugar de montar (medido en alma).
+caso11 "R11 indirecto sin nobind"     1 "Así se ve sin nobind"             "${info11}" "$(adentro11 's#^DATOS .*#DATOS /dev/mapper/almalinux-root|xfs|rw,seclabel#')"
+caso11 "R11 indirecto otra fuente"    1 "no desde 127.0.0.1:/srv/nfs/r11"  "${info11}" "$(adentro11 's#^DATOS 127.0.0.1:/srv/nfs/r11#DATOS 127.0.0.1:/srv/nfs/casas#')"
+caso11 "R11 ya montada: aviso"        0 "ya estaba montada antes de que yo entrara" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#')"
+NO_DEBE_CASO="Lección R11: todo en verde" \
+caso11 "R11 ya montada: verde con salvedad" 0 "Lección R11: verde en lo que pude medir, pero no vi a autofs montar" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#')"
+NO_DEBE_CASO="no estaba montada; al entrar" \
+caso11 "R11 ya montada: no presume" 0 "no pude ver que autofs la monte al entrar" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#')"
+caso11 "R11 ya montada: dice su --timeout" 0 "hace menos de su --timeout, 60 segundos" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#')"
+# Con --timeout=0, autofs nunca la desmonta: esperar no sirve, y se dice (medido en alma).
+caso11 "R11 ya montada con --timeout=0" 0 "Su --timeout es 0 (medí: /proc/mounts): con 0, autofs nunca la desmonta" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#;s#^ESPERA .*#ESPERA 0#')"
+caso11 "R11 marca por autofs en verde" 0 "Por /r11/auto/datos se lee la misma marca.txt" "${info11}" "$(adentro11)"
+caso11 "R11 marca por autofs distinta" 1 "Por /r11/auto/datos/marca.txt se lee «otra»" "${info11}" "$(adentro11 's#^MARCA_AUTO .*#MARCA_AUTO otra#')"
+caso11 "R11 directo en verde"         0 "el mapa directo la montó por NFS desde 127.0.0.1:/srv/nfs/r11, de solo lectura" "${info11}" "$(adentro11)"
+# Sin --timeout en su renglón, /r11/directo y /r11/casas duran 300 s: otra corrida antes las halla
+# montadas, y entonces no las vio montarse (medido en alma).
+caso11 "R11 directo ya montado"       0 "Lección R11: verde en lo que pude medir, pero no vi a autofs montar /r11/directo al entrar" "${info11}" "$(adentro11 's#^ANTES_DIRECTO.*#ANTES_DIRECTO 127.0.0.1:/srv/nfs/r11|nfs4#')"
+NO_DEBE_CASO="Lección R11: todo en verde" \
+caso11 "R11 casa ya montada"          0 "/r11/casas/alumna ya estaba montada antes de que yo entrara" "${info11}" "$(adentro11 's#^ANTES_CASA.*#ANTES_CASA 127.0.0.1:/srv/nfs/casas/alumna|nfs4#')"
+caso11 "R11 las tres ya montadas"     0 "no vi a autofs montar /r11/auto/datos, /r11/directo, /r11/casas/alumna al entrar, porque ya estaban montadas" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#;s#^ANTES_DIRECTO.*#ANTES_DIRECTO 127.0.0.1:/srv/nfs/r11|nfs4#;s#^ANTES_CASA.*#ANTES_CASA 127.0.0.1:/srv/nfs/casas/alumna|nfs4#')"
+caso11 "R11 directo no monta"         1 "Entré a /r11/directo y no se montó nada" "${info11}" "$(adentro11 's#^DIRECTO .*#DIRECTO #')"
+caso11 "R11 directo sin nobind"       1 "falta nobind en su renglón /-"    "${info11}" "$(adentro11 's#^DIRECTO .*#DIRECTO /dev/mapper/almalinux-root|xfs|ro,seclabel#')"
+caso11 "R11 directo en rw"            1 "no de solo lectura: «rw»"         "${info11}" "$(adentro11 's#^DIRECTO \([^|]*\)|nfs4|ro,#DIRECTO \1|nfs4|rw,#')"
+caso11 "R11 comodín en verde"         0 "El mapa /etc/auto.r11-casas tiene el comodín, * … 127.0.0.1:/srv/nfs/casas/&; /r11/casas/alumna no estaba montada, y al entrar autofs" "${info11}" "$(adentro11)"
+# Un renglón fijo con tu nombre monta lo mismo que el comodín: solo el mapa los distingue (medido en alma).
+caso11 "R11 casas con renglón fijo, sin *" 1 "no tiene un renglón con la llave *" "${info11}" "$(adentro11 's#^COMODIN .*#COMODIN #')"
+caso11 "R11 comodín con ruta fija, sin &" 1 "apunta a «127.0.0.1:/srv/nfs/casas/alumna», sin &" "${info11}" "$(adentro11 's#^COMODIN .*#COMODIN 127.0.0.1:/srv/nfs/casas/alumna#')"
+# El renglón con tu nombre gana sobre el *, y un & no basta si la ruta es otra (medido en alma).
+caso11 "R11 comodín y renglón fijo"   1 "tiene un renglón fijo con tu nombre, alumna" "${info11}" "$(adentro11 's#^COMODIN .*#COMODIN FIJO|127.0.0.1:/otro/\&#')"
+caso11 "R11 comodín a otra ruta"      1 "apunta a «127.0.0.1:/otro/&», no a 127.0.0.1:/srv/nfs/casas/&" "${info11}" "$(adentro11 's#^COMODIN .*#COMODIN 127.0.0.1:/otro/\&#')"
+caso11 "R11 mapa de casas ilegible"   1 "no pude leer /etc/auto.r11-casas sin sudo" "${info11}" "$(adentro11 's#^COMODIN .*#COMODIN ?#')"
+caso11 "R11 comodín no monta"         1 "Entré a /r11/casas/alumna y no se montó nada" "${info11}" "$(adentro11 's#^CASA .*#CASA #')"
+# El * tiene que servir para otra cuenta: un renglón ana a otra carpeta gana sobre él (medido en alma).
+caso11 "R11 comodín no sirve para ana" 1 "Al entrar a /r11/casas/ana, autofs montó «127.0.0.1:/srv/nfs/r11|nfs4»" "${info11}" "$(adentro11 's#^CASA_ANA .*#CASA_ANA 127.0.0.1:/srv/nfs/r11|nfs4#')"
+caso11 "R11 comodín sin &"            1 "revisa el & del mapa"            "${info11}" "$(adentro11 's#^CASA 127.0.0.1:/srv/nfs/casas/alumna#CASA 127.0.0.1:/srv/nfs/casas#')"
+caso11 "R11 reinicio en verde"        0 "Reiniciaste después del último cambio a /etc/exports" "${info11}" "$(adentro11)"
+caso11 "R11 exports cambiado sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/exports" "${info11}" "$(adentro11 's#/etc/exports:[0-9]*#/etc/exports:1896853000#')"
+# El ctime no dice que algo esté mal: dice que falta probar el reinicio (como en la R10).
+caso11 "R11 cambio tras reiniciar no lo llama error" 1 "No quiere decir que esté mal" "${info11}" "$(adentro11 's#/etc/auto.r11:[0-9]*#/etc/auto.r11:1896853000#')"
+caso11 "R11 mapa cambiado sin reiniciar" 1 "Cambió después del arranque de hoy: /etc/auto.r11-casas" "${info11}" "$(adentro11 's#/etc/auto.r11-casas:[0-9]*#/etc/auto.r11-casas:1896853000#')"
+caso11 "R11 marca después del arranque" 1 "Cambió después del arranque de hoy: /srv/nfs/r11/marca.txt" "${info11}" "$(adentro11 's#marca.txt:[0-9]*#marca.txt:1896853000#')"
+caso11 "R11 sin el archivo del orden" 1 "No pude leer la fecha de cambio de: /etc/systemd/system/autofs.service.d/r11.conf" "${info11}" "$(adentro11 's# /etc/systemd/system/autofs.service.d/r11.conf:[0-9]*##')"
+caso11 "R11 fechas ilegibles"         1 "No pude comparar las fechas de cambio con el arranque" "${info11}" "$(adentro11 's/^BTIME .*/BTIME /')"
+caso11 "R11 fechas sin leer"          1 "No pude comparar las fechas de cambio con el arranque" "${info11}" "$(adentro11 's/^CAMBIOS .*/CAMBIOS /')"
+BASH_CASO=/bin/bash \
+caso11 "R11 todo bien en /bin/bash"   0 "Lección R11: todo en verde"      "${info11}" "$(adentro11)"
+BASH_CASO=/bin/bash \
+caso11 "R11 sin nobind en /bin/bash"  1 "Así se ve sin nobind"             "${info11}" "$(adentro11 's#^DATOS .*#DATOS /dev/mapper/almalinux-root|xfs|rw,seclabel#')"
+BASH_CASO=/bin/bash \
+caso11 "R11 ya montada en /bin/bash"  0 "Lección R11: verde en lo que pude medir" "${info11}" "$(adentro11 's#^ANTES_DATOS.*#ANTES_DATOS 127.0.0.1:/srv/nfs/r11|nfs4#')"
+ARGUMENTOS_CASO="11" \
+caso "R11 sin usuario"           2 "Uso: bash verifica 11 tu-usuario"       "${info11}" "$(adentro11)"
+ARGUMENTOS_CASO="11 -oProxyCommand=x" \
+caso "R11 usuario que parece opción" 2 "no tiene forma de nombre de usuario" "${info11}" "$(adentro11)"
 ARGUMENTOS_CASO="99 alumna" \
 caso "lección que no existe"     2 "bash verifica 05 tu-usuario"       "${bueno_info}" "$(adentro)"
 PUERTO_CASO="2223;id" \
@@ -1344,5 +1525,5 @@ caso "puerto de prueba no numérico" 2 "no es un número"                     "$
 
 echo
 echo "Casos: ${casos} · fallaron: ${fallas}"
-[ "${casos}" -ge 798 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
+[ "${casos}" -ge 902 ] || { echo "❌ Se corrieron menos casos de los esperados: la prueba no midió todo."; exit 1; }
 exit $(( fallas > 0 ? 1 : 0 ))

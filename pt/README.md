@@ -46,6 +46,7 @@ Publicadas até hoje:
 - [08 · Usuários, senhas e permissões](08-usuarios-contrasenas-y-permisos.md): contas e grupos, validade com chage, sudo para um grupo com visudo, o umask, uma pasta compartilhada com setgid e ACL, e um «permissão negada» resolvido sem abrir a pasta para todo mundo
 - [09 · SSH com chave, copiar entre servidores e firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): uma chave ED25519 com frase secreta, scp e sftp com a soma conferida, e uma porta aberta no firewalld só para o que foi pedido, em runtime e permanente
 - [10 · SELinux sem desligá-lo](10-selinux-sin-apagarlo.md): modos, etiquetas de arquivos, processos e portas, uma regra com semanage fcontext que sobrevive ao restorecon e um booleano guardado com -P, com o SELinux em Enforcing o tempo todo
+- [11 · Pastas de rede: NFS e autofs](11-carpetas-de-red-nfs-y-autofs.md): exportar uma pasta com NFS, montá-la à mão e a partir do /etc/fstab sem travar a inicialização, e fazer o autofs montá-la sozinho ao entrar, com um mapa indireto, um direto e um curinga para pastas de usuário
 
 ## Licença
 

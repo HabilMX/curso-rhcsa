@@ -13,6 +13,7 @@
 #   bash verifica 08 tu-usuario     (lección R08)
 #   bash verifica 09 tu-usuario     (lección R09)
 #   bash verifica 10 tu-usuario     (lección R10)
+#   bash verifica 11 tu-usuario     (lección R11)
 #
 # Solo lee: no cambia tu configuración ni tus archivos, ni en tu computadora ni en la máquina
 # virtual. Una excepción, en la R09: para comparar tu llave privada con tu .pub, crea un enlace
@@ -98,6 +99,20 @@
 #        encendido y escuchando en el 8010, y dentro de alma pide con curl http://127.0.0.1:8010/
 #        y http://127.0.0.1/~tu-usuario/. Lo que agregaste de más con semanage (puertos, reglas,
 #        booleanos) no lo lee: semanage -l pide sudo.
+#   R11: la instantánea antes-r11, que el sistema terminó de arrancar, SELinux en enforcing,
+#        nfs-server y autofs habilitados y encendidos, lo que el servidor exporta ahora
+#        (/var/lib/nfs/etab y showmount -e 127.0.0.1): las dos carpetas a 127.0.0.1 con rw y
+#        root_squash, a nadie más, y que no exporte / ni /etc; el renglón de /r11/fija en
+#        /etc/fstab (con nofail sin noauto, o con x-systemd.automount, que tiene que estar
+#        vigilándola antes de leerla) y que esté montado por NFS desde esa unidad, que marca.txt
+#        se lea igual por /r11/fija y en /srv/nfs/r11; que autofs vaya después de nfs-server
+#        (After=); qué carpetas vigila autofs y si con mapa directo o indirecto (/proc/mounts); y
+#        entra con ls a /r11/auto/datos, /r11/directo, /r11/casas/tu-usuario y /r11/casas/ana
+#        para ver que autofs los monta por NFS (mirando antes si ya estaban montadas). Del comodín
+#        lee /etc/auto.r11-casas. Entrar es lo que hace autofs: deja esos montajes hasta que pase
+#        su tiempo. Cada lectura por NFS se corta a los 10 segundos. Al final, que reiniciaste
+#        después de cambiar los archivos (su ctime contra el arranque). Las reglas de firewalld
+#        no las lee: firewall-cmd pide sudo.
 # No califica tus predicciones ni tu repaso: esos los comparas tú con «Compara tus
 # respuestas» de la lección.
 #
@@ -2609,6 +2624,355 @@ PY
   fi
 }
 
+# R11: lee un renglón «CLAVE fuente|tipo|opciones» y deja cada parte en su variable.
+parte() { printf '%s\n' "$1" | awk -F'|' -v n="$2" '{print $n}'; }
+# R11: qué está mal en las opciones de una exportación (de etab) respecto de root_squash; vacío si
+# está bien. root_squash es la demostración del paso 2; no_root_squash la apaga y all_squash
+# convierte a todas las cuentas en nobody (medido en alma: etab escribe la opción que pusiste).
+squash_mal() {
+  case ",$1," in
+    *,no_root_squash,*) echo "no_root_squash: con ella, root del cliente es root en el servidor" ;;
+    *,all_squash,*) echo "all_squash: con ella, todas las cuentas del cliente llegan como nobody" ;;
+    *,root_squash,*) ;;
+    *) echo "sin root_squash" ;;
+  esac
+}
+# R11: qué decir si una carpeta de autofs ya estaba montada antes de entrar. Depende de su
+# --timeout de verdad (medido en alma: con 0, autofs nunca la desmonta, y esperar no sirve).
+#   aviso_espera «segundos» «qué hacer si es 0»
+aviso_espera() {
+  case "$1" in
+    0) echo "Su --timeout es 0 (medí: /proc/mounts): con 0, autofs nunca la desmonta, y esperar no sirve. $2" ;;
+    *[!0-9]*|'') echo "Pasa cuando alguien la usó hace menos de su --timeout (no pude leerlo en /proc/mounts). Sal de esa carpeta, espera unos minutos sin tocarla y vuelve a correr el verifica" ;;
+    *) echo "Pasa cuando alguien la usó hace menos de su --timeout, $1 segundos (medí: /proc/mounts); mirarla con ls o findmnt también cuenta como usarla. Sal de esa carpeta, espera más de ese tiempo sin tocarla y vuelve a correr el verifica" ;;
+  esac
+}
+verifica_11() {
+  local usuario="${1:-}" foto btime exps malas fstab fuente tipo opc antes despues mapa cambio faltan ruta c
+  local m_fuente m_tipo m_opc marca_srv marca_nfs marca_auto colgado otros ya_montadas sin_timeout
+
+  revisar_usuario 11 "${usuario}" "el mismo usuario de la R00, por ejemplo alumna"
+  nota_verde="Ojo: el verde no dice que firewalld tenga el servicio nfs, ni que hayas escrito marca.txt por /r11/fija y no directo en /srv/nfs/r11: las dos cosas se ven igual sin sudo desde aquí (tus casillas)"
+  revisar_maquina || return
+
+  foto=$(printf '%s\n' "${INFO}" | sed -n 's/^SnapshotName[-0-9]*="\(.*\)"$/\1/p' | grep '^antes-r11' | head -n 1)
+  if [ -n "${foto}" ]; then
+    si "Existe la instantánea «${foto}» (medí: las instantáneas de ${VM})"
+  else
+    no "No existe la instantánea «antes-r11» (medí: las instantáneas de ${VM}). Antes de empezar: VBoxManage snapshot ${VM} take antes-r11"
+  fi
+
+  # El guion solo lee. Para ver que autofs monta al entrar, primero mira si ya estaba montada
+  # (/proc/mounts) y después entra con ls: eso es lo que dispara a autofs, como a cualquiera.
+  entrar "${usuario}" R11 \
+    'echo "R11 entré"
+     export LC_ALL=C
+     cd "$HOME" 2>/dev/null
+     u=$(id -un)
+     echo "ESTADO $(timeout 90 systemctl is-system-running --wait 2>/dev/null)"
+     echo "BTIME $(sed -n "s/^btime //p" /proc/stat 2>/dev/null)"
+     echo "MODO $(getenforce 2>/dev/null)"
+     echo "NFSD $(systemctl is-enabled nfs-server 2>/dev/null)|$(systemctl is-active nfs-server 2>/dev/null)"
+     echo "AUTOFS $(systemctl is-enabled autofs 2>/dev/null)|$(systemctl is-active autofs 2>/dev/null)"
+     echo "AUTOFS_DESPUES $(systemctl show -p After --value autofs 2>/dev/null)"
+     # /var/lib/nfs/etab es lo que el servidor exporta ahora (exportfs -v pide root; etab se lee).
+     echo "ETAB $(awk "{print \$1 \"=\" \$2}" /var/lib/nfs/etab 2>/dev/null | tr "\n" " ")"
+     echo "SHOWMOUNT $(timeout 10 showmount -e 127.0.0.1 2>/dev/null | awk "NR > 1 {print \$1 \"=\" \$2}" | tr "\n" " ")"
+     echo "FSTAB $(timeout -s KILL 10 findmnt --fstab -nvo SOURCE,FSTYPE,OPTIONS --mountpoint /r11/fija 2>/dev/null | head -n 1 | awk "{print \$1 \"|\" \$2 \"|\" \$3}")"
+     # Antes de tocar nada: ¿qué estaba montado en las carpetas de autofs, y con qué --timeout?
+     echo "ANTES_DATOS $(awk "\$2 == \"/r11/auto/datos\" {print \$1 \"|\" \$3}" /proc/mounts | head -n 1)"
+     echo "ANTES_DIRECTO $(awk "\$2 == \"/r11/directo\" && \$3 != \"autofs\" {print \$1 \"|\" \$3}" /proc/mounts | head -n 1)"
+     echo "ANTES_CASA $(awk -v p="/r11/casas/$u" "\$2 == p {print \$1 \"|\" \$3}" /proc/mounts | head -n 1)"
+     echo "MAPAS $(awk "\$3 == \"autofs\" && \$2 ~ /^\/r11\// {print \$2 \"=\" \$1}" /proc/mounts | tr "\n" " ")"
+     # Si cada carpeta es de un mapa directo o indirecto lo dice el kernel en sus opciones.
+     echo "MAPAS_TIPO $(awk "\$3 == \"autofs\" && \$2 ~ /^\/r11\// {t=\"?\"; n=split(\$4, a, \",\"); for (i = 1; i <= n; i++) if (a[i] ~ /^(direct|indirect|offset)\$/) t=a[i]; print \$2 \"=\" t}" /proc/mounts | tr "\n" " ")"
+     # Con x-systemd.automount, la lectura de abajo es la que monta /r11/fija: lo de antes, aquí.
+     echo "FIJA_ANTES $(awk "\$2 == \"/r11/fija\" {print \$3}" /proc/mounts | tr "\n" " ")"
+     echo "ESPERA $(awk "\$2 == \"/r11/auto\" && \$3 == \"autofs\" {print \$4}" /proc/mounts | tr "," "\n" | sed -n "s/^timeout=//p" | head -n 1)"
+     echo "ESPERA_DIRECTO $(awk "\$2 == \"/r11/directo\" && \$3 == \"autofs\" {print \$4}" /proc/mounts | tr "," "\n" | sed -n "s/^timeout=//p" | head -n 1)"
+     echo "ESPERA_CASAS $(awk "\$2 == \"/r11/casas\" && \$3 == \"autofs\" {print \$4}" /proc/mounts | tr "," "\n" | sed -n "s/^timeout=//p" | head -n 1)"
+     echo "MARCA_SRV $(head -n 1 /srv/nfs/r11/marca.txt 2>/dev/null)|$(stat -c "%U|%i" /srv/nfs/r11/marca.txt 2>/dev/null)"
+     # Toda lectura por NFS lleva timeout: con el servidor sin contestar, un montaje hard cuelga a
+     # quien lo toque (paso 2), y SIGKILL sí lo suelta. Si una se cuelga, las demás ya no se intentan.
+     colgado=""
+     nfs() { salida=""; [ -z "$colgado" ] || return 0; salida=$(timeout -s KILL 10 "$@" 2>/dev/null); case $? in 124|137) colgado="${!#}" ;; esac; }
+     nfs head -n 1 /r11/fija/marca.txt; m=$salida; nfs stat -c "%U|%i" /r11/fija/marca.txt
+     echo "MARCA_NFS $m|$salida"
+     # Con x-systemd.automount, findmnt da dos renglones en /r11/fija: el de systemd (autofs) y el de NFS.
+     echo "FIJA $(timeout -s KILL 10 findmnt -nvo SOURCE,FSTYPE,OPTIONS --mountpoint /r11/fija 2>/dev/null | awk "{print \$1 \"|\" \$2 \"|\" \$3}" | tr "\n" " ")"
+     echo "FIJA_UNIDAD $(systemctl show -p SourcePath --value r11-fija.mount 2>/dev/null)|$(systemctl show -p ActiveState --value r11-fija.mount 2>/dev/null)"
+     # Ahora sí: entrar a las tres carpetas de autofs.
+     nfs ls /r11/auto/datos; nfs ls /r11/directo; nfs ls "/r11/casas/$u"
+     echo "DATOS $(awk "\$2 == \"/r11/auto/datos\" {print \$1 \"|\" \$3 \"|\" \$4}" /proc/mounts | tail -n 1)"
+     echo "DIRECTO $(awk "\$2 == \"/r11/directo\" && \$3 != \"autofs\" {print \$1 \"|\" \$3 \"|\" \$4}" /proc/mounts | tail -n 1)"
+     echo "CASA $(awk -v p="/r11/casas/$u" "\$2 == p {print \$1 \"|\" \$3 \"|\" \$4}" /proc/mounts | tail -n 1)"
+     # El mismo renglón * tiene que servir para otra cuenta: la de ana, de la R08 (paso 5).
+     if [ "$u" = ana ]; then echo "CASA_ANA -"; else nfs ls /r11/casas/ana; echo "CASA_ANA $(awk "\$2 == \"/r11/casas/ana\" {print \$1 \"|\" \$3}" /proc/mounts | tail -n 1)"; fi
+     # Un renglón fijo con tu nombre monta lo mismo para ti, y gana sobre el *: el comodín se ve
+     # en el mapa («FIJO|» delante si hay un renglón con tu nombre; «?»: no se lee).
+     echo "COMODIN $(if [ -r /etc/auto.r11-casas ]; then awk -v u="$u" "\$1 == u {f=1} \$1 == \"*\" && w == \"\" {w=\$NF} END {print (f ? \"FIJO|\" : \"\") w}" /etc/auto.r11-casas; else echo "?"; fi)"
+     nfs head -n 1 /r11/auto/datos/marca.txt
+     echo "MARCA_AUTO $salida"
+     echo "COLGADO $colgado"
+     echo "CAMBIOS $(stat -c "%n:%Z" /etc/exports /etc/fstab /etc/auto.master.d/r11.autofs /etc/auto.r11 /etc/auto.r11-directo /etc/auto.r11-casas /etc/systemd/system/autofs.service.d/r11.conf /srv/nfs/r11/marca.txt /etc/systemd/system/multi-user.target.wants/nfs-server.service /etc/systemd/system/multi-user.target.wants/autofs.service 2>/dev/null | tr "\n" " ")"' || return
+
+  case "$(renglon ESTADO)" in
+    running) si "El sistema terminó de arrancar sin fallas (medí: systemctl is-system-running, «running»)" ;;
+    degraded) no "El sistema arrancó, pero hay unidades que fallaron (medí: systemctl is-system-running, «degraded»). Míralas con systemctl --failed: un renglón de /etc/fstab que no monta sale ahí (paso 3)" ;;
+    '') no "El sistema no terminó de arrancar en 90 segundos, o no pude leer su estado (medí: systemctl is-system-running --wait). Un montaje de red sin nofail puede detener el arranque: paso 3" ;;
+    *) no "El sistema dice «$(renglon ESTADO)», no running (medí: systemctl is-system-running)" ;;
+  esac
+  btime=$(renglon BTIME)
+  if [ "$(renglon MODO)" = "Enforcing" ]; then
+    si "SELinux sigue en Enforcing, como lo dejó la R10 (medí: getenforce)"
+  else
+    no "SELinux dice «$(renglon MODO)», no Enforcing (medí: getenforce). La R11 no lo toca: regrésalo como en la R10"
+  fi
+
+  # --- R11.1 · El servidor: nfs-server y lo que exporta ------------------------------------
+  case "$(renglon NFSD)" in
+    enabled\|active) si "nfs-server arranca solo y está encendido (medí: systemctl is-enabled y is-active)" ;;
+    *) no "nfs-server dice «$(renglon NFSD)» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl is-enabled y is-active). Paso 1: sudo systemctl enable --now nfs-server" ;;
+  esac
+  # Cada lectura por NFS lleva un límite de 10 segundos: con un montaje hard, un servidor que no
+  # contesta cuelga a quien toque la carpeta, y también colgaría a este guion (paso 2).
+  colgado=$(renglon COLGADO)
+  if [ -n "${colgado}" ]; then
+    no "El servidor NFS no contesta: al leer ${colgado} esperé 10 segundos y corté (medí: timeout 10). Con un montaje hard, quien toque la carpeta se queda colgado (paso 2). Mira sudo systemctl status nfs-server y, si está apagado, sudo systemctl enable --now nfs-server. Lo que se lee por NFS no lo pude medir: cuando el servidor conteste, vuelve a correr el verifica"
+  fi
+  exps=" $(renglon ETAB)"
+  # Uno por renglón con tr, y no con $(renglon ETAB) sin comillas: un «*» de etab no se expande aquí.
+  malas=$(renglon ETAB | tr ' ' '\n' | sed -n 's/=.*//p' | grep -E '^/$|^/etc$|^/etc/' | sed 's/^/ /' | tr -d '\n')
+  if [ -n "${malas}" ]; then
+    no "Exportas${malas}: eso entrega la raíz o la configuración del servidor a quien lo monte (medí: /var/lib/nfs/etab). Quita ese renglón de /etc/exports y aplica con sudo exportfs -rv (paso 1)"
+  fi
+  # El renglón de /srv/nfs/r11 para 127.0.0.1, y sus opciones entre paréntesis, completas.
+  c=$(renglon ETAB | tr ' ' '\n' | grep '^/srv/nfs/r11=127\.0\.0\.1(' | head -n 1)
+  c="${c#*(}"; c="${c%)}"
+  if [ -n "${c}" ] && case ",${c}," in *,rw,*) true ;; *) false ;; esac && [ -n "$(squash_mal "${c}")" ]; then
+    no "/srv/nfs/r11 se exporta a 127.0.0.1 con $(squash_mal "${c}") (medí: /var/lib/nfs/etab). La lección deja root_squash, el de omisión (paso 2): quita esa opción de /etc/exports, deja 127.0.0.1(rw) y sudo exportfs -rv (paso 1)"
+  elif [ -n "${c}" ] && case ",${c}," in *,rw,*) true ;; *) false ;; esac; then
+    case " $(renglon SHOWMOUNT) " in
+      *" /srv/nfs/r11="*) si "El servidor exporta /srv/nfs/r11 a 127.0.0.1 en lectura y escritura y con root_squash, y showmount lo lista (medí: /var/lib/nfs/etab y showmount -e 127.0.0.1)" ;;
+      *) no "/var/lib/nfs/etab dice que /srv/nfs/r11 se exporta, pero showmount -e 127.0.0.1 no lo lista (medí: los dos). ¿Está encendido nfs-server? sudo systemctl status nfs-server" ;;
+    esac
+  else
+    case "${exps}" in
+      *" /srv/nfs/r11="*) no "/srv/nfs/r11 se exporta, pero no a 127.0.0.1 con rw (medí: /var/lib/nfs/etab, «$(renglon ETAB | tr ' ' '\n' | grep '^/srv/nfs/r11=' | head -n 1)»). En /etc/exports: /srv/nfs/r11    127.0.0.1(rw), sin espacio antes del paréntesis, y sudo exportfs -rv (paso 1)" ;;
+      *) no "El servidor no exporta /srv/nfs/r11 (medí: /var/lib/nfs/etab). Paso 1: el renglón en /etc/exports y sudo exportfs -rv" ;;
+    esac
+  fi
+  # Solo a 127.0.0.1: un renglón de etab con otro cliente («*» es todo el mundo) se monta desde fuera.
+  otros=$(renglon ETAB | tr ' ' '\n' | grep -E '^/srv/nfs/(r11|casas)=' | grep -v '^/srv/nfs/[a-z0-9]*=127\.0\.0\.1(' | sed 's/(.*//' | tr '\n' ' ')
+  otros="${otros% }"
+  case " ${otros} " in
+    "  ") ;;
+    *"=* "*) no "También exportas a «*», a todo el mundo: ${otros} (medí: /var/lib/nfs/etab). Cualquiera que llegue a alma la monta. ¿Un espacio entre 127.0.0.1 y (rw) en /etc/exports? Quítalo y sudo exportfs -rv (paso 1)" ;;
+    *) no "También exportas a otros clientes, no solo a 127.0.0.1: ${otros} (medí: /var/lib/nfs/etab). La lección las exporta solo a 127.0.0.1: quita los demás de /etc/exports y sudo exportfs -rv (paso 1)" ;;
+  esac
+  # Como con /srv/nfs/r11: sin rw se exporta de solo lectura, y nadie escribe en su carpeta,
+  # aunque el cliente la monte rw (medido en alma).
+  c=$(renglon ETAB | tr ' ' '\n' | grep '^/srv/nfs/casas=127\.0\.0\.1(' | head -n 1)
+  c="${c#*(}"; c="${c%)}"
+  if [ -z "${c}" ]; then
+    no "El servidor no exporta /srv/nfs/casas a 127.0.0.1 (medí: /var/lib/nfs/etab). Paso 5: su renglón en /etc/exports y sudo exportfs -rv"
+  elif ! case ",${c}," in *,rw,*) true ;; *) false ;; esac; then
+    no "/srv/nfs/casas se exporta a 127.0.0.1, pero sin rw: «${c%%,*}» (medí: /var/lib/nfs/etab). Así nadie escribe en su carpeta, aunque el cliente la monte rw. En /etc/exports: /srv/nfs/casas  127.0.0.1(rw), sin espacio antes del paréntesis, y sudo exportfs -rv (paso 5)"
+  elif [ -n "$(squash_mal "${c}")" ]; then
+    no "/srv/nfs/casas se exporta a 127.0.0.1 con $(squash_mal "${c}") (medí: /var/lib/nfs/etab). La lección deja root_squash, el de omisión: quita esa opción de /etc/exports, deja 127.0.0.1(rw) y sudo exportfs -rv (paso 5)"
+  else
+    si "El servidor exporta también /srv/nfs/casas a 127.0.0.1 en lectura y escritura y con root_squash, la de las carpetas de usuario (medí: /var/lib/nfs/etab)"
+  fi
+
+  # --- R11.1 · El montaje de /etc/fstab ------------------------------------------------------
+  fstab=$(renglon FSTAB)
+  fuente=$(parte "${fstab}" 1); tipo=$(parte "${fstab}" 2); opc=$(parte "${fstab}" 3)
+  if [ -z "${fstab}" ]; then
+    no "/etc/fstab no tiene un renglón para /r11/fija (medí: findmnt --fstab). Paso 3"
+  elif [ "${fuente}" != "127.0.0.1:/srv/nfs/r11" ] || { [ "${tipo}" != "nfs" ] && [ "${tipo}" != "nfs4" ]; }; then
+    no "/etc/fstab monta /r11/fija desde «${fuente}» con el tipo «${tipo}»; la lección lo deja 127.0.0.1:/srv/nfs/r11 con nfs (medí: findmnt --fstab). Paso 3"
+  else
+    # Con x-systemd.automount, noauto no cuenta (systemd.mount(5)); sin él, noauto deja la carpeta
+    # sin montar al arrancar, aunque nofail esté (medido en alma: se monta solo con sudo mount).
+    case ",${opc}," in
+      *,x-systemd.automount,*)
+        si "/etc/fstab monta /r11/fija desde 127.0.0.1:/srv/nfs/r11 con ${tipo}, y con ${opc}: se monta al entrar, y si el servidor no contesta, el arranque no se detiene (medí: findmnt --fstab)" ;;
+      *,noauto,*)
+        no "/etc/fstab trae noauto en /r11/fija, con «${opc}»: así no se monta sola al arrancar, y montarla a mano no cuenta (medí: findmnt --fstab). Quita noauto y deja vers=4.2,_netdev,nofail (paso 3)" ;;
+      *,nofail,*)
+        si "/etc/fstab monta /r11/fija desde 127.0.0.1:/srv/nfs/r11 con ${tipo}, y con ${opc}: si el servidor no contesta, el arranque no se detiene (medí: findmnt --fstab)" ;;
+      *) no "/etc/fstab monta /r11/fija con «${opc}», sin nofail: si el servidor no contesta al arrancar, el arranque se queda esperándolo (medí: findmnt --fstab). Agrega nofail a las opciones (paso 3)" ;;
+    esac
+  fi
+  # Con x-systemd.automount, findmnt da también el renglón de systemd («systemd-1», autofs): ése
+  # no cuenta; vale el último que no sea autofs.
+  c=$(renglon FIJA | tr ' ' '\n' | awk -F'|' 'NF && $2 != "autofs"' | tail -n 1)
+  m_fuente=$(parte "${c}" 1); m_tipo=$(parte "${c}" 2)
+  case "$(renglon FIJA_UNIDAD)" in
+    "/etc/fstab|active")
+      if [ -z "${m_tipo}" ]; then
+        no "r11-fija.mount está activa, pero en /r11/fija no hay un montaje NFS: findmnt dice «$(renglon FIJA)» (medí: findmnt). Paso 3"
+      elif [ "${m_fuente}" = "127.0.0.1:/srv/nfs/r11" ] && [ "${m_tipo}" = "nfs4" ]; then
+        # Con x-systemd.automount, la montó mi lectura de marca.txt: antes tuvo que estar el
+        # autofs de systemd vigilándola (medido en alma tras reiniciar: solo «autofs»).
+        case ",${opc},:$(renglon FIJA_ANTES)" in
+          *,x-systemd.automount,*:*autofs*)
+            si "/r11/fija: antes de leerla, systemd la vigilaba (autofs, por x-systemd.automount); al leer marca.txt se montó por NFS (nfs4) desde 127.0.0.1:/srv/nfs/r11, por la unidad que systemd armó desde /etc/fstab (medí: /proc/mounts antes, findmnt después y r11-fija.mount)" ;;
+          *,x-systemd.automount,*)
+            no "/etc/fstab trae x-systemd.automount en /r11/fija, pero antes de leerla systemd no la vigilaba: en /proc/mounts había «$(renglon FIJA_ANTES | sed 's/ *$//')», sin autofs (medí: /proc/mounts antes de leerla). Así no se monta sola al entrar: la montaron a mano o con mount -a. sudo systemctl daemon-reload, reinicia y vuelve a correr el verifica (paso 3)" ;;
+          *) si "/r11/fija está montada ahora por NFS (nfs4), desde 127.0.0.1:/srv/nfs/r11, por la unidad que systemd armó desde /etc/fstab (medí: findmnt y SourcePath y ActiveState de r11-fija.mount)" ;;
+        esac
+      else
+        no "/r11/fija está montada desde «${m_fuente}» con «${m_tipo}», no 127.0.0.1:/srv/nfs/r11 con nfs4 (medí: findmnt). Paso 3"
+      fi ;;
+    *) no "/r11/fija no está montada por la unidad de /etc/fstab: r11-fija.mount dice «$(renglon FIJA_UNIDAD)» (origen|estado) (medí: systemctl show). Prueba con sudo mount -a: el error que dé es la causa (paso 3)" ;;
+  esac
+
+  # --- R11.1 · Lo escrito se lee de los dos lados --------------------------------------------
+  marca_srv=$(renglon MARCA_SRV); marca_nfs=$(renglon MARCA_NFS)
+  if [ -n "${colgado}" ]; then
+    :  # Ya salió en rojo arriba: por NFS no se pudo leer nada.
+  elif [ -z "$(parte "${marca_srv}" 2)" ]; then
+    no "No encontré /srv/nfs/r11/marca.txt en el servidor (medí: stat). Paso 2: escríbela por /r11/fija"
+  elif [ -z "$(parte "${marca_srv}" 1)" ]; then
+    no "/srv/nfs/r11/marca.txt está vacío en su primer renglón (medí: head -n 1). Paso 2"
+  elif [ "$(parte "${marca_srv}" 2)" != "${usuario}" ]; then
+    no "/srv/nfs/r11/marca.txt es de «$(parte "${marca_srv}" 2)», no de ${usuario} (medí: stat). Escríbelo como tú, sin sudo: con sudo, el servidor te trata como nobody (root_squash) y te lo niega (paso 2)"
+  elif [ "${marca_nfs}" != "${marca_srv}" ]; then
+    no "Lo que se lee por /r11/fija/marca.txt, «${marca_nfs}», no es lo que tiene el servidor en /srv/nfs/r11/marca.txt, «${marca_srv}» (medí: head -n 1 y stat, texto|dueño|inodo). ¿Está montada /r11/fija? (arriba)"
+  else
+    si "/r11/fija/marca.txt y /srv/nfs/r11/marca.txt son el mismo archivo: mismo texto, «$(parte "${marca_srv}" 1)», mismo dueño y mismo número de inodo (medí: head -n 1 y stat por los dos caminos)"
+  fi
+
+  # --- R11.1 · autofs: el servicio, los mapas y que monta al entrar --------------------------
+  case "$(renglon AUTOFS)" in
+    enabled\|active) si "autofs arranca solo y está encendido (medí: systemctl is-enabled y is-active)" ;;
+    *) no "autofs dice «$(renglon AUTOFS)» (arranque|ahora); la lección lo deja enabled|active (medí: systemctl is-enabled y is-active). Paso 4: sudo systemctl enable --now autofs" ;;
+  esac
+  case " $(renglon AUTOFS_DESPUES) " in
+    *" nfs-server.service "*) si "autofs está ordenado después de nfs-server (After=): al apagar, se detiene antes que él (medí: systemctl show -p After autofs)" ;;
+    *) no "autofs no está ordenado después de nfs-server (medí: systemctl show -p After autofs). Como el servidor es la misma máquina, al apagar nfs-server se detiene primero y autofs se queda hasta 3 minutos esperando desmontar. Paso 4: /etc/systemd/system/autofs.service.d/r11.conf con After=nfs-server.service y sudo systemctl daemon-reload" ;;
+  esac
+  mapa=" $(renglon MAPAS) "; faltan=""
+  for c in /r11/auto=/etc/auto.r11 /r11/directo=/etc/auto.r11-directo /r11/casas=/etc/auto.r11-casas; do
+    case "${mapa}" in *" ${c} "*) ;; *) faltan="${faltan} ${c%%=*}" ;; esac
+  done
+  # Directo o indirecto: el kernel lo escribe en las opciones de cada montaje autofs. Con /-
+  # cambiado por /r11/directo, el mapa sigue en su lugar, pero como «indirect» (medido en alma).
+  c=" $(renglon MAPAS_TIPO) "
+  if [ -z "${faltan}" ] && case "${c}" in *" /r11/directo=direct "*) true ;; *) false ;; esac \
+     && case "${c}" in *" /r11/auto=indirect "*) true ;; *) false ;; esac \
+     && case "${c}" in *" /r11/casas=indirect "*) true ;; *) false ;; esac; then
+    si "autofs vigila /r11/directo con un mapa directo, y /r11/auto y /r11/casas con mapas indirectos, cada una con su mapa (medí: los montajes autofs de /proc/mounts y su opción direct o indirect)"
+  elif [ -z "${faltan}" ]; then
+    no "autofs vigila las tres carpetas, pero no con el tipo de mapa de la lección: «$(renglon MAPAS_TIPO | sed 's/ *$//')» (medí: la opción direct o indirect de los montajes autofs de /proc/mounts). /r11/directo va con /- en /etc/auto.master.d/r11.autofs (mapa directo); /r11/auto y /r11/casas, con su carpeta (indirectos). Corrige y sudo systemctl restart autofs (pasos 4 y 5)"
+  else
+    no "autofs no vigila:${faltan} (medí: los montajes autofs de /proc/mounts, «$(renglon MAPAS)»). Revisa /etc/auto.master.d/r11.autofs y aplica con sudo systemctl reload autofs (pasos 4 y 5)"
+  fi
+  ya_montadas=""
+  if [ -z "${colgado}" ]; then
+    # Las de /- y /r11/casas no llevan --timeout en la lección: valen los 300 segundos de
+    # /etc/autofs.conf, y siguen montadas si corres el verifica otra vez antes (medido en alma).
+    sin_timeout="La lección no le pone --timeout a su renglón de /etc/auto.master.d/r11.autofs (paso 5): quítalo, sudo systemctl restart autofs, reinicia y vuelve a correr el verifica"
+    antes=$(renglon ANTES_DATOS); despues=$(renglon DATOS)
+    m_fuente=$(parte "${despues}" 1); m_tipo=$(parte "${despues}" 2)
+    if [ -z "${despues}" ]; then
+      no "Entré a /r11/auto/datos y no se montó nada (medí: ls y /proc/mounts). Revisa el renglón datos de /etc/auto.r11 y sudo journalctl -u autofs -n 20 (paso 4)"
+    elif [ "${m_tipo}" != "nfs4" ]; then
+      no "Al entrar a /r11/auto/datos, autofs montó «${m_fuente}» con «${m_tipo}», no por NFS (medí: /proc/mounts). Así se ve sin nobind: el servidor es la misma máquina y autofs la enlaza en lugar de montarla. Agrega nobind al renglón de /etc/auto.master.d/r11.autofs y sudo systemctl restart autofs (paso 4)"
+    elif [ "${m_fuente}" != "127.0.0.1:/srv/nfs/r11" ]; then
+      no "/r11/auto/datos se montó desde «${m_fuente}», no desde 127.0.0.1:/srv/nfs/r11 (medí: /proc/mounts). Paso 4"
+    elif [ -n "${antes}" ]; then
+      echo "⚠️  /r11/auto/datos ya estaba montada antes de que yo entrara (medí: /proc/mounts antes del ls): no pude ver que autofs la monte al entrar. $(aviso_espera "$(renglon ESPERA)" "La lección le pone --timeout=60 en /etc/auto.master.d/r11.autofs (paso 4): cámbialo, sudo systemctl restart autofs, reinicia y vuelve a correr el verifica")"
+      ya_montadas="/r11/auto/datos"
+    else
+      si "/r11/auto/datos no estaba montada; al entrar, autofs la montó por NFS (nfs4) desde 127.0.0.1:/srv/nfs/r11 (medí: /proc/mounts antes y después de un ls)"
+    fi
+    marca_auto=$(renglon MARCA_AUTO)
+    if [ -n "${despues}" ] && [ -n "$(parte "${marca_srv}" 1)" ]; then
+      if [ "${marca_auto}" = "$(parte "${marca_srv}" 1)" ]; then
+        si "Por /r11/auto/datos se lee la misma marca.txt del servidor (medí: head -n 1 por los dos caminos)"
+      else
+        no "Por /r11/auto/datos/marca.txt se lee «${marca_auto}», no lo que tiene el servidor, «$(parte "${marca_srv}" 1)» (medí: head -n 1). ¿Apunta el mapa a 127.0.0.1:/srv/nfs/r11? (paso 4)"
+      fi
+    fi
+    m_fuente=$(parte "$(renglon DIRECTO)" 1); m_tipo=$(parte "$(renglon DIRECTO)" 2); m_opc=$(parte "$(renglon DIRECTO)" 3)
+    if [ -z "$(renglon DIRECTO)" ]; then
+      no "Entré a /r11/directo y no se montó nada (medí: ls y /proc/mounts). Revisa /etc/auto.r11-directo y el renglón /- de /etc/auto.master.d/r11.autofs (paso 5)"
+    elif [ "${m_tipo}" != "nfs4" ] || [ "${m_fuente}" != "127.0.0.1:/srv/nfs/r11" ]; then
+      no "Al entrar a /r11/directo, autofs montó «${m_fuente}» con «${m_tipo}», no 127.0.0.1:/srv/nfs/r11 por NFS (medí: /proc/mounts). Si dice xfs, falta nobind en su renglón /- (paso 5)"
+    else
+      case ",${m_opc}," in
+        *,ro,*)
+          if [ -n "$(renglon ANTES_DIRECTO)" ]; then
+            echo "⚠️  /r11/directo ya estaba montada antes de que yo entrara (medí: /proc/mounts antes del ls): está por NFS desde 127.0.0.1:/srv/nfs/r11, de solo lectura, pero no pude ver que el mapa directo la monte al entrar. $(aviso_espera "$(renglon ESPERA_DIRECTO)" "${sin_timeout}")"
+            ya_montadas="${ya_montadas:+${ya_montadas}, }/r11/directo"
+          else
+            si "/r11/directo no estaba montada, y al entrar el mapa directo la montó por NFS desde 127.0.0.1:/srv/nfs/r11, de solo lectura (medí: /proc/mounts antes y después de un ls)"
+          fi ;;
+        *) no "/r11/directo se montó por NFS, pero no de solo lectura: «${m_opc%%,*}» (medí: /proc/mounts). En /etc/auto.r11-directo la lección le pone -ro (paso 5)" ;;
+      esac
+    fi
+    m_fuente=$(parte "$(renglon CASA)" 1); m_tipo=$(parte "$(renglon CASA)" 2)
+    if [ -z "$(renglon CASA)" ]; then
+      no "Entré a /r11/casas/${usuario} y no se montó nada (medí: ls y /proc/mounts). ¿Existe /srv/nfs/casas/${usuario} en el servidor, y el mapa dice * … 127.0.0.1:/srv/nfs/casas/&? (paso 5)"
+    elif [ "${m_tipo}" != "nfs4" ] || [ "${m_fuente}" != "127.0.0.1:/srv/nfs/casas/${usuario}" ]; then
+      no "Al entrar a /r11/casas/${usuario}, autofs montó «${m_fuente}» con «${m_tipo}», no 127.0.0.1:/srv/nfs/casas/${usuario} por NFS (medí: /proc/mounts). Si dice xfs, falta nobind; si la carpeta no es la tuya, revisa el & del mapa (paso 5)"
+    else
+      # Que monte tu carpeta no prueba el comodín: un renglón fijo con tu nombre hace lo mismo, y
+      # autofs lo prefiere al * (autofs(5)). Por eso el mapa tiene que decir justo la ruta del & .
+      c=$(renglon COMODIN)
+      case "${c}" in
+        "?") no "Al entrar a /r11/casas/${usuario}, autofs montó tu carpeta por NFS, pero no pude leer /etc/auto.r11-casas sin sudo para ver el comodín (medí: test -r). sudo vi lo deja legible para todos; revisa con ls -l /etc/auto.r11-casas (paso 5)" ;;
+        FIJO\|*) no "Al entrar a /r11/casas/${usuario}, autofs montó tu carpeta por NFS, pero /etc/auto.r11-casas tiene un renglón fijo con tu nombre, ${usuario}: autofs usó ése y no el comodín * (medí: el mapa). Quítalo y deja solo el renglón para todos: * -rw,vers=4.2 127.0.0.1:/srv/nfs/casas/& (paso 5)" ;;
+        "") no "Al entrar a /r11/casas/${usuario}, autofs montó tu carpeta por NFS, pero /etc/auto.r11-casas no tiene un renglón con la llave * (medí: el mapa). Un renglón con tu nombre solo sirve para ti; la lección usa uno para todos: * -rw,vers=4.2 127.0.0.1:/srv/nfs/casas/& (paso 5)" ;;
+        "127.0.0.1:/srv/nfs/casas/&")
+          if [ -n "$(renglon ANTES_CASA)" ]; then
+            echo "⚠️  /r11/casas/${usuario} ya estaba montada antes de que yo entrara (medí: /proc/mounts antes del ls): el mapa tiene el comodín, * … ${c}, y está por NFS desde 127.0.0.1:/srv/nfs/casas/${usuario}, pero no pude ver que autofs la monte al entrar. $(aviso_espera "$(renglon ESPERA_CASAS)" "${sin_timeout}")"
+            ya_montadas="${ya_montadas:+${ya_montadas}, }/r11/casas/${usuario}"
+          else
+            si "El mapa /etc/auto.r11-casas tiene el comodín, * … ${c}; /r11/casas/${usuario} no estaba montada, y al entrar autofs la montó por NFS desde 127.0.0.1:/srv/nfs/casas/${usuario}: el * tomó tu nombre y el & lo puso en la ruta (medí: el mapa y /proc/mounts antes y después de un ls)"
+          fi
+          # Y para otra cuenta: si /r11/casas/ana no monta /srv/nfs/casas/ana, el * no sirve a todos.
+          case "$(renglon CASA_ANA)" in
+            -|"127.0.0.1:/srv/nfs/casas/ana|nfs4") ;;
+            "") no "Entré a /r11/casas/ana y no se montó nada (medí: ls y /proc/mounts). El comodín tiene que servir también para otras cuentas: ¿existe /srv/nfs/casas/ana en el servidor (paso 5)?" ;;
+            *) no "Al entrar a /r11/casas/ana, autofs montó «$(renglon CASA_ANA)», no 127.0.0.1:/srv/nfs/casas/ana por NFS (medí: /proc/mounts). ¿Un renglón ana en /etc/auto.r11-casas? El * tiene que servir para todas las cuentas (paso 5)" ;;
+          esac ;;
+        *"&"*) no "Al entrar a /r11/casas/${usuario}, autofs montó tu carpeta, pero el renglón * de /etc/auto.r11-casas apunta a «${c}», no a 127.0.0.1:/srv/nfs/casas/& (medí: el mapa). Las demás cuentas no montarían su carpeta del servidor (paso 5)" ;;
+        *) no "Al entrar a /r11/casas/${usuario}, autofs montó tu carpeta, pero el renglón * de /etc/auto.r11-casas apunta a «${c}», sin &: todos los usuarios montarían esa misma carpeta (medí: el mapa). Termina la ruta en /& (paso 5)" ;;
+      esac
+    fi
+    # Lo que ya estaba montado no lo vi montarse: verde en lo demás, con esta salvedad al final.
+    case "${ya_montadas}" in
+      "") ;;
+      *", "*) salvedad="no vi a autofs montar ${ya_montadas} al entrar, porque ya estaban montadas: espera a que pase su --timeout y vuelve a correr el verifica" ;;
+      *) salvedad="no vi a autofs montar ${ya_montadas} al entrar, porque ya estaba montada: espera a que pase su --timeout y vuelve a correr el verifica" ;;
+    esac
+  fi
+
+  # --- Reiniciaste después de los cambios (su ctime contra la hora del arranque) -------------
+  cambio=""; faltan=""
+  for ruta in /etc/exports /etc/fstab /etc/auto.master.d/r11.autofs /etc/auto.r11 /etc/auto.r11-directo /etc/auto.r11-casas /etc/systemd/system/autofs.service.d/r11.conf /srv/nfs/r11/marca.txt /etc/systemd/system/multi-user.target.wants/nfs-server.service /etc/systemd/system/multi-user.target.wants/autofs.service; do
+    case " $(renglon CAMBIOS) " in *" ${ruta}:"*) ;; *) faltan="${faltan} ${ruta}" ;; esac
+  done
+  for c in $(renglon CAMBIOS); do
+    case "${btime}:${c##*:}" in
+      *[!0-9:]*|:*|*:) cambio="ilegible"; break ;;
+      *) [ "${c##*:}" -lt "${btime}" ] || cambio="${cambio} ${c%:*}" ;;
+    esac
+  done
+  if [ -z "$(renglon CAMBIOS)" ] || [ "${cambio}" = "ilegible" ]; then
+    no "No pude comparar las fechas de cambio con el arranque (medí: stat %Z y btime, «$(renglon CAMBIOS)» y «${btime}»)"
+  elif [ -n "${faltan}" ]; then
+    no "No pude leer la fecha de cambio de:${faltan} (medí: stat %Z). Sin ella no puedo saber si reiniciaste después de cambiarla (pasos 1 a 5)"
+  elif [ -n "${cambio}" ]; then
+    no "Cambió después del arranque de hoy:${cambio} (medí: su ctime contra btime). No quiere decir que esté mal: quiere decir que todavía no sé si sobrevive a un reinicio, que es lo que pide la lección. Reinicia con sudo systemctl reboot y vuelve a correr el verifica"
+  else
+    si "Reiniciaste después del último cambio a /etc/exports, /etc/fstab, la configuración y los mapas de autofs, marca.txt y los dos servicios habilitados (medí: btime contra su ctime)"
+  fi
+}
+
 case "${1:-}" in
   00) leccion=00; siguiente=01; shift; verifica_00 "$@" ;;
   01) leccion=01; siguiente=02; shift; verifica_01 "$@" ;;
@@ -2621,7 +2985,8 @@ case "${1:-}" in
   08) leccion=08; siguiente=09; shift; verifica_08 "$@" ;;
   09) leccion=09; siguiente=10; shift; verifica_09 "$@" ;;
   10) leccion=10; siguiente=11; shift; verifica_10 "$@" ;;
-  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario o bash verifica 10 tu-usuario"; exit 2 ;;
+  11) leccion=11; siguiente=12; shift; verifica_11 "$@" ;;
+  *) echo "Uso: bash verifica 00 tu-usuario, bash verifica 01 tu-usuario, bash verifica 02 tu-usuario, bash verifica 03 tu-usuario, bash verifica 04 tu-usuario, bash verifica 05 tu-usuario, bash verifica 06 tu-usuario, bash verifica 07 tu-usuario, bash verifica 08 tu-usuario, bash verifica 09 tu-usuario, bash verifica 10 tu-usuario o bash verifica 11 tu-usuario"; exit 2 ;;
 esac
 
 echo

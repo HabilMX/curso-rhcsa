@@ -47,6 +47,7 @@ Published so far:
 - [08 · Users, passwords and permissions](08-usuarios-contrasenas-y-permisos.md): accounts and groups, password aging with chage, sudo for a group with visudo, the umask, a shared folder with setgid and ACLs, and a «permission denied» solved without opening the folder to everyone
 - [09 · SSH with a key, copying between servers and firewalld](09-ssh-con-llave-copiar-entre-servidores-y-firewalld.md): an ED25519 key with a passphrase, scp and sftp with the checksum verified, and a port opened in firewalld only for what was asked, in runtime and permanent
 - [10 · SELinux without turning it off](10-selinux-sin-apagarlo.md): modes, labels of files, processes and ports, a rule with semanage fcontext that survives restorecon and a boolean saved with -P, with SELinux in Enforcing the whole time
+- [11 · Network folders: NFS and autofs](11-carpetas-de-red-nfs-y-autofs.md): exporting a folder with NFS, mounting it by hand and from /etc/fstab without stopping the boot, and having autofs mount it by itself on stepping in, with an indirect map, a direct one and a wildcard for user folders
 
 ## License
 
