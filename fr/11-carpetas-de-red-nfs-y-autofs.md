@@ -955,7 +955,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi `nofail` va dans un montage réseau (exercice 2).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle comme elle est,** avec le serveur, le `fstab` et autofs. La leçon R12 commence ici.
+**Laisse la machine virtuelle comme elle est,** avec le serveur, le `fstab` et autofs. La R12 commence ici.
 
 ### Ça ne marche pas ?
 
@@ -1016,7 +1016,7 @@ même pas tant que personne n'entre dans le dossier. Sans `nofail`, sur notre ma
 session SSH pendant une minute et demie. Un dossier, un seul endroit, toujours à jour, et aucun démarrage arrêté. Les
 commandes sont dans chaque « Nomme-le ».
 
-Dans la leçon R12, tu automatises : un script qui lit la sortie d'une commande et que tu programmes pour qu'il
+Dans la R12, tu automatises : un script qui lit la sortie d'une commande et que tu programmes pour qu'il
 s'exécute tout seul.
 
 ---

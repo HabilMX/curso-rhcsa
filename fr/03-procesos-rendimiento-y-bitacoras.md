@@ -1066,7 +1066,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as trouvé dans le journal tes tentatives d'entrée ratées, ou tu as confirmé qu'il n'y en avait pas (étape 5).
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi TERM passe avant KILL (exercice 3).
 
-**Laisse la machine virtuelle telle quelle.** La leçon R04 part d'ici.
+**Laisse la machine virtuelle telle quelle.** La R04 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1129,7 +1129,7 @@ laissé le journal persistant avant de redémarrer dans la nuit. Ce que tu empor
 - **`Storage=persistent`**, **`--flush`** et un redémarrage laissent le journal sur le disque. Cela se vérifie avec
   **`--list-boots`**.
 
-Dans la leçon R04, tu passes aux logiciels : d'où vient chaque paquet et comment on ajoute un dépôt.
+Dans la R04, tu passes aux logiciels : d'où vient chaque paquet et comment on ajoute un dépôt.
 
 ---
 

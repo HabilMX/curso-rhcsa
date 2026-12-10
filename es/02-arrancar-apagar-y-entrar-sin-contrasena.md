@@ -878,7 +878,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
   `shadow_t` a `?` y regresar a `shadow_t` después del reetiquetado (paso 4).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está.** La lección R03 empieza desde aquí.
+**Deja la máquina virtual como está.** La R03 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -937,7 +937,7 @@ minutos tenía la consola de `cobranza2` en mantenimiento. Lo que te llevas:
 - **Una consola sin protección da mucho poder.** Lo del paso 4 se hace solo en una máquina tuya o con autorización,
   y si algo sale mal, restauras `antes-r02`.
 
-En la lección R03 pasas a lo que corre una vez arrancado: procesos, prioridades y bitácoras que no se borran.
+En la R03 pasas a lo que corre una vez arrancado: procesos, prioridades y bitácoras que no se borran.
 
 ---
 

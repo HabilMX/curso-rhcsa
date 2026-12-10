@@ -1377,7 +1377,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Explicaste con tus palabras, sin IA, por qué meter a `beto` en `wheel` era el arreglo equivocado (ejercicio 3).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está,** con sus cuentas y sus carpetas. La lección R09 empieza desde aquí.
+**Deja la máquina virtual como está,** con sus cuentas y sus carpetas. La R09 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -1436,7 +1436,7 @@ el setgid y la ACL son piezas para decidir **a propósito** quién puede qué, y
 antes de tocar nada, se corrige con lo justo y se comprueba que **nadie más** ganó nada. Los comandos de cada pieza
 están en los «Nómbralo» de cada paso.
 
-En la lección R09 entras con llave de SSH, copias entre servidores y abres en el firewall solo lo necesario.
+En la R09 entras con llave de SSH, copias entre servidores y abres en el firewall solo lo necesario.
 
 ---
 

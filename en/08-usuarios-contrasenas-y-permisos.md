@@ -1397,7 +1397,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, why putting `beto` in `wheel` was the wrong fix (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its accounts and its folders. Lesson R09 starts from here.
+**Leave the virtual machine as it is,** with its accounts and its folders. R09 starts from here.
 
 ### Not running?
 
@@ -1458,7 +1458,7 @@ setgid and the ACL are pieces for deciding **on purpose** who can do what, and a
 before touching anything, corrected with just enough and checked that **nobody else** gained anything. The commands
 of each piece are in the «Name it» of each step.
 
-In lesson R09 you log in with an SSH key, copy between servers and open in the firewall only what is needed.
+In R09 you log in with an SSH key, copy between servers and open in the firewall only what is needed.
 
 ---
 

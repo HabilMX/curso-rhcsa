@@ -451,7 +451,7 @@ voir, tu le coches toi-même :
 - [ ] Avant l'étape 5, `ls /noexiste` a répondu en anglais, et ensuite, dans une nouvelle session, en espagnol.
 - [ ] Tu as créé `prueba.txt` avant de restaurer `limpia`, et ensuite il n'était plus là (étape 6).
 
-**Laisse la machine virtuelle telle quelle.** La leçon R01 part d'ici.
+**Laisse la machine virtuelle telle quelle.** La R01 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -519,7 +519,7 @@ Ce que tu en retires :
 - Dans la famille Red Hat, `sudo` est pour le groupe **`wheel`** et les paquets s'installent avec **`dnf`**.
 - SELinux est activé. On le laisse ainsi.
 
-Dans la leçon R01, tu reviens à ce que tu sais déjà —fichiers, liens et documentation— mais avec les outils que
+Dans la R01, tu reviens à ce que tu sais déjà —fichiers, liens et documentation— mais avec les outils que
 demande l'examen.
 
 ---

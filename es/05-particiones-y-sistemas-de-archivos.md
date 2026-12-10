@@ -1096,7 +1096,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Explicaste con tus palabras, sin IA, por qué UUID y no `/dev/sdb1` (ejercicio 3).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está,** con su disco nuevo. La lección R06 empieza desde aquí.
+**Deja la máquina virtual como está,** con su disco nuevo. La R06 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -1168,7 +1168,7 @@ Antes de reiniciar, probó el `fstab`. Lo que te llevas:
   **`systemctl daemon-reload`**, **`mount -a`** y **`swapon -a`**, **antes** de reiniciar. Si falla, el arranque se
   detiene en **modo de emergencia**, y se sale con la contraseña de root.
 
-En la lección R06 pasas a LVM: discos que crecen, en muchos casos sin desmontarlos.
+En la R06 pasas a LVM: discos que crecen, en muchos casos sin desmontarlos.
 
 ---
 

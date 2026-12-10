@@ -1242,7 +1242,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi `start` ne suffit pas (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle telle quelle,** avec ses deux cartes. La leçon R08 part d'ici.
+**Laisse la machine virtuelle telle quelle,** avec ses deux cartes. La R08 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1311,7 +1311,7 @@ emportes :
 - **`enabled`** n'est pas **`active`** : `start` et `stop` changent le maintenant ; **`enable --now`** laisse un
   service en marche et activé.
 
-Dans la leçon R08, tu passes aux utilisateurs, à leurs mots de passe et à leurs permissions.
+Dans la R08, tu passes aux utilisateurs, à leurs mots de passe et à leurs permissions.
 
 ---
 

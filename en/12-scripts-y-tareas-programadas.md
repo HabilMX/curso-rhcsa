@@ -1055,7 +1055,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, why cron needs the full path (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with the script, the crontab and the timer. Lesson R13 starts from here.
+**Leave the virtual machine as it is,** with the script, the crontab and the timer. R13 starts from here.
 (Your log grows two lines every five minutes: in the test, 74 bytes; about 8 MB a year, by calculation. It does not
 fill the disk soon, but nobody trims it: on a real server, somebody would have to. Here do not empty it: the `verifica`
 looks in it for the line from `at`.)
@@ -1125,7 +1125,7 @@ code and a message when something does not add up; cron leaves in the journal wh
 each run with its result. If the disk fills up again on a Friday, it will be written down at what time it started. The
 commands are in each «Name it».
 
-In lesson R13 you put everything together: a list of mixed tasks from the twelve lessons, against the clock.
+In R13 you put everything together: a list of mixed tasks from the twelve lessons, against the clock.
 
 ---
 

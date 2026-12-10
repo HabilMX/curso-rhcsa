@@ -877,7 +877,7 @@ What the `verifica` cannot see, you tick yourself:
       from `shadow_t` to `?` and back to `shadow_t` after the relabeling (step 4).
 - [ ] You answered the **Review** without AI, with at least 4 of 5.
 
-**Leave the virtual machine as it is.** Lesson R03 starts from here.
+**Leave the virtual machine as it is.** R03 starts from here.
 
 ### Not running?
 
@@ -937,7 +937,7 @@ ten minutes she had the console of `cobranza2` in maintenance. What you take awa
 - **A console with no protection gives a lot of power.** What is in step 4 is done only on a machine of your own or
   with authorization, and if something goes wrong, you restore `antes-r02`.
 
-In lesson R03 you move on to what runs once it has booted: processes, priorities and logs that are not erased.
+In R03 you move on to what runs once it has booted: processes, priorities and logs that are not erased.
 
 ---
 

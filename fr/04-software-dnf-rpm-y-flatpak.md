@@ -1221,7 +1221,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi `gpgcheck=1` (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle telle quelle.** La leçon R05 part d'ici.
+**Laisse la machine virtuelle telle quelle.** La R05 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1288,7 +1288,7 @@ le `.rpm` isolé est resté sans être ouvert. Ce que tu emportes :
 - **Flatpak** utilise des **remotes** comme Flathub ; chaque application a besoin d'un **runtime**, qui pèse beaucoup
   plus qu'elle, et **`uninstall --unused`** le retire quand plus personne ne l'utilise.
 
-Dans la leçon R05, tu passes aux disques : partitions, systèmes de fichiers et montages qui survivent au redémarrage.
+Dans la R05, tu passes aux disques : partitions, systèmes de fichiers et montages qui survivent au redémarrage.
 
 ---
 

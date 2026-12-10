@@ -1043,7 +1043,7 @@ What the `verifica` cannot see, you tick yourself:
 - [ ] You found your failed login attempts in the log, or confirmed there were none (step 5).
 - [ ] You explained in your own words, without AI, why TERM goes before KILL (exercise 3).
 
-**Leave the virtual machine as it is.** Lesson R04 starts from here.
+**Leave the virtual machine as it is.** R04 starts from here.
 
 ### Not running?
 
@@ -1104,7 +1104,7 @@ persistent before rebooting at night. What you take away:
 - **`Storage=persistent`**, **`--flush`** and a reboot leave the journal on the disk. It is checked with
   **`--list-boots`**.
 
-In lesson R04 you move on to software: where each package comes from and how a repository is added.
+In R04 you move on to software: where each package comes from and how a repository is added.
 
 ---
 

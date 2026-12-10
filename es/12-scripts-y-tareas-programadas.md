@@ -1052,7 +1052,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Explicaste con tus palabras, sin IA, por qué cron necesita la ruta completa (ejercicio 3).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está,** con el script, el crontab y el timer. La lección R13 empieza desde aquí.
+**Deja la máquina virtual como está,** con el script, el crontab y el timer. La R13 empieza desde aquí.
 (Tu bitácora crece dos renglones cada cinco minutos: en la prueba, 74 bytes; son unos 8 MB al año, por cálculo. No
 llena el disco pronto, pero nadie la recorta: en un servidor de verdad, alguien tendría que hacerlo. Aquí no la
 vacíes: el `verifica` busca en ella el renglón de `at`.)
@@ -1120,7 +1120,7 @@ código y un mensaje cuando algo no cuadra; cron deja en el journal lo que el sc
 corrida con su resultado. Si el disco vuelve a llenarse un viernes, va a quedar escrito a qué hora empezó. Los
 comandos están en cada «Nómbralo».
 
-En la lección R13 juntas todo: una lista de tareas mezcladas de las doce lecciones, contra el reloj.
+En la R13 juntas todo: una lista de tareas mezcladas de las doce lecciones, contra el reloj.
 
 ---
 

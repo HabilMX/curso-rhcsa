@@ -419,7 +419,7 @@ Que você criou o arquivo e restaurou a máquina, ele não consegue ver, porque 
 - [ ] Antes do passo 5, `ls /noexiste` respondeu em inglês e, depois, em uma sessão nova, em espanhol.
 - [ ] Você criou o `prueba.txt` antes de restaurar `limpia`, e depois ele já não estava lá (passo 6).
 
-**Deixe a máquina virtual como está.** A lição R01 começa daqui.
+**Deixe a máquina virtual como está.** A R01 começa daqui.
 
 ### Não funcionou?
 
@@ -480,7 +480,7 @@ O que você leva daqui:
 - Na família Red Hat, o `sudo` é para o grupo **`wheel`** e os pacotes se instalam com o **`dnf`**.
 - O SELinux vem ligado. Fica assim.
 
-Na lição R01 você volta ao que já sabe —arquivos, links e documentação— mas com as ferramentas que o exame pede.
+Na R01 você volta ao que já sabe —arquivos, links e documentação— mas com as ferramentas que o exame pede.
 
 ---
 

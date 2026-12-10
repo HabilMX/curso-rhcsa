@@ -932,7 +932,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, the difference between runtime and permanent (exercise 2).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its key, its page and its firewall. Lesson R10 starts from here.
+**Leave the virtual machine as it is,** with its key, its page and its firewall. R10 starts from here.
 
 ### Not running?
 
@@ -988,7 +988,7 @@ Marco took neither of the two shortcuts: **logging in**, **copying** and **openi
 used, and in the firewall you open **only what was asked**, without touching the door you come in by. The commands are
 in each «Name it».
 
-In lesson R10 you see SELinux: why the `cp` in step 5 mattered, and how to read and correct a label.
+In R10 you see SELinux: why the `cp` in step 5 mattered, and how to read and correct a label.
 
 ---
 

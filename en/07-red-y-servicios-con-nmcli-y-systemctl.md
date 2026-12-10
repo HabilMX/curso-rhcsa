@@ -1215,7 +1215,7 @@ Tick what `verifica` cannot see yourself:
 - [ ] In your own words and without AI, you explained why `start` is not enough (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its two adapters. Lesson R08 starts from here.
+**Leave the virtual machine as it is,** with its two adapters. R08 starts from here.
 
 ### Not running?
 
@@ -1284,7 +1284,7 @@ you take away:
 - **`enabled`** is not **`active`**: `start` and `stop` change the present; **`enable --now`** leaves a service
   running and enabled.
 
-In lesson R08, you move on to users, their passwords and their permissions.
+In R08, you move on to users, their passwords and their permissions.
 
 ---
 

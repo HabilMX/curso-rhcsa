@@ -1049,7 +1049,7 @@ O que o `verifica` não consegue ver você marca:
 - [ ] Você explicou com as suas palavras, sem IA, por que o cron precisa do caminho completo (exercício 3).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está,** com o script, o crontab e o timer. A lição R13 começa daqui. (O seu registro cresce
+**Deixe a máquina virtual como está,** com o script, o crontab e o timer. A R13 começa daqui. (O seu registro cresce
 duas linhas a cada cinco minutos: no teste, 74 bytes; uns 8 MB por ano, por cálculo. Não enche o disco tão cedo, mas
 ninguém o apara: num servidor de verdade, alguém teria que fazê-lo. Aqui não o esvazie: o `verifica` procura nele a
 linha do `at`.)
@@ -1118,7 +1118,7 @@ um código e uma mensagem quando algo não bate; o cron deixa no journal o que o
 rodada com o seu resultado. Se o disco voltar a encher numa sexta, vai ficar escrito a que hora começou. Os comandos
 estão em cada «Nomeie».
 
-Na lição R13 você junta tudo: uma lista de tarefas misturadas das doze lições, contra o relógio.
+Na R13 você junta tudo: uma lista de tarefas misturadas das doze lições, contra o relógio.
 
 ---
 

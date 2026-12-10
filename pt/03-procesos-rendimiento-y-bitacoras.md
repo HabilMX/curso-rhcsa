@@ -1037,7 +1037,7 @@ O que o `verifica` não consegue ver, você marca:
 - [ ] Você encontrou no registro as suas tentativas falhas de entrar, ou confirmou que não houve (passo 5).
 - [ ] Você explicou com suas palavras, sem IA, por que o TERM vai antes do KILL (exercício 3).
 
-**Deixe a máquina virtual como está.** A lição R04 começa daqui.
+**Deixe a máquina virtual como está.** A R04 começa daqui.
 
 ### Não funcionou?
 
@@ -1099,7 +1099,7 @@ deixou o journal persistente antes de reiniciar à noite. O que você leva:
 - **`Storage=persistent`**, **`--flush`** e uma reinicialização deixam o journal no disco. Comprova-se com
   **`--list-boots`**.
 
-Na lição R04 você passa ao software: de onde vem cada pacote e como se acrescenta um repositório.
+Na R04 você passa ao software: de onde vem cada pacote e como se acrescenta um repositório.
 
 ---
 

@@ -925,7 +925,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, why `nofail` goes in a network mount (exercise 2).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with the server, the `fstab` and autofs. Lesson R12 starts from here.
+**Leave the virtual machine as it is,** with the server, the `fstab` and autofs. R12 starts from here.
 
 ### Not running?
 
@@ -982,7 +982,7 @@ it**: with `nofail`, they boot without waiting for it; with autofs, they do not 
 into the folder. Without `nofail`, on our machine nobody could open a new SSH session for a minute and a half. One
 folder, one single place, always up to date, and no boot stopped. The commands are in each «Name it».
 
-In lesson R12 you automate: a script that reads the output of a command and you schedule it to run by itself.
+In R12 you automate: a script that reads the output of a command and you schedule it to run by itself.
 
 ---
 

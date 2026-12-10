@@ -1077,7 +1077,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi cron a besoin du chemin complet (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle comme elle est,** avec le script, la crontab et le timer. La leçon R13 commence ici.
+**Laisse la machine virtuelle comme elle est,** avec le script, la crontab et le timer. La R13 commence ici.
 (Ton journal de bord grandit de deux lignes toutes les cinq minutes : dans le test, 74 octets ; environ 8 Mo par an,
 par calcul. Il ne remplit pas le disque de sitôt, mais personne ne le rogne : sur un vrai serveur, quelqu'un devrait le
 faire. Ici ne le vide pas : le `verifica` y cherche la ligne d'`at`.)
@@ -1147,7 +1147,7 @@ par écrit**. Son script échoue avec un code et un message quand quelque chose 
 ce que le script a dit, et systemd garde chaque exécution avec son résultat. Si le disque se remplit de nouveau un
 vendredi, il restera écrit à quelle heure ça a commencé. Les commandes sont dans chaque « Nomme-le ».
 
-Dans la leçon R13, tu réunis tout : une liste de tâches mélangées des douze leçons, contre la montre.
+Dans la R13, tu réunis tout : une liste de tâches mélangées des douze leçons, contre la montre.
 
 ---
 

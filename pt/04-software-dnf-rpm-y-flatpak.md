@@ -1190,7 +1190,7 @@ O que o `verifica` não consegue ver, você marca:
 - [ ] Você explicou com suas palavras, sem IA, por que `gpgcheck=1` (exercício 3).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está.** A lição R05 começa daqui.
+**Deixe a máquina virtual como está.** A R05 começa daqui.
 
 ### Não funcionou?
 
@@ -1257,7 +1257,7 @@ claro. O link do `.rpm` solto ficou sem abrir. O que você leva:
 - O **Flatpak** usa **remotos** como o Flathub; cada aplicativo precisa de um **runtime**, que pesa muito mais que
   ele, e **`uninstall --unused`** o remove quando ninguém mais o usa.
 
-Na lição R05 você passa aos discos: partições, sistemas de arquivos e montagens que sobrevivem à reinicialização.
+Na R05 você passa aos discos: partições, sistemas de arquivos e montagens que sobrevivem à reinicialização.
 
 ---
 

@@ -925,7 +925,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Explicaste con tus palabras, sin IA, la diferencia entre runtime y permanente (ejercicio 2).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está,** con su llave, su página y su firewall. La lección R10 empieza desde aquí.
+**Deja la máquina virtual como está,** con su llave, su página y su firewall. La R10 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -979,7 +979,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 Marco no tomó ninguno de los dos atajos: **entrar**, **copiar** y **abrir** se comprueban desde donde se usan, y en el
 firewall se abre **solo lo pedido**, sin tocar la puerta por la que entras. Los comandos están en cada «Nómbralo».
 
-En la lección R10 ves SELinux: por qué el `cp` del paso 5 importaba, y cómo leer y corregir una etiqueta.
+En la R10 ves SELinux: por qué el `cp` del paso 5 importaba, y cómo leer y corregir una etiqueta.
 
 ---
 

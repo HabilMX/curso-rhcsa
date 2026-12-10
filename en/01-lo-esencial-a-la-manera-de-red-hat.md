@@ -724,7 +724,7 @@ What the `verifica` cannot see, you tick yourself:
   (exercise 2).
 - [ ] You got 4 of 5 right in the final review, each one with its reason.
 
-**Leave the virtual machine as it is.** Lesson R02 starts from here.
+**Leave the virtual machine as it is.** R02 starts from here.
 
 ### Not running?
 
@@ -777,7 +777,7 @@ arrow. What you take away:
 - When you have a question, start with the server's own documentation: **`man`**, **`info`** and
   **`/usr/share/doc`**; `rpm -qd` lists each package's.
 
-In lesson R02 you move on to booting: its stages, and how whoever administers the server gets access back when nobody
+In R02 you move on to booting: its stages, and how whoever administers the server gets access back when nobody
 remembers the root password.
 
 ---

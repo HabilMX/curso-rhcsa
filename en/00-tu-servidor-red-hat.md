@@ -433,7 +433,7 @@ completed with your box below, not just with the green. What `verifica` cannot s
 - [ ] Before step 5, `ls /noexiste` answered in English, and afterwards, in a new session, in Spanish.
 - [ ] You created `prueba.txt` before restoring `limpia`, and afterwards it was gone (step 6).
 
-**Leave the virtual machine as it is.** Lesson R01 starts from here.
+**Leave the virtual machine as it is.** R01 starts from here.
 
 ### Not running?
 
@@ -497,7 +497,7 @@ What you get from here:
 - In the Red Hat family, `sudo` is for the **`wheel`** group and packages are installed with **`dnf`**.
 - SELinux ships enabled. Leave it that way.
 
-In lesson R01 you go back to what you already know —files, links and documentation— but with the tools the exam asks
+In R01 you go back to what you already know —files, links and documentation— but with the tools the exam asks
 for.
 
 ---

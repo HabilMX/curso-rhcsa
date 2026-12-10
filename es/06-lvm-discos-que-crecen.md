@@ -999,7 +999,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
   (ejercicio 3).
 - [ ] Contestaste el **Repaso** sin IA, con al menos 4 de 5.
 
-**Deja la máquina virtual como está,** con sus tres discos extra. La lección R07 empieza desde aquí.
+**Deja la máquina virtual como está,** con sus tres discos extra. La R07 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -1063,7 +1063,7 @@ te llevas:
 - XFS crece pero no se encoge. El grupo del sistema, **`almalinux`**, no se toca.
 - Antes de escribir, **tres datos** dicen cuál es el disco nuevo, aunque se llame distinto en tu máquina.
 
-En la lección R07 pasas a la red y los servicios: `nmcli` y `systemctl`.
+En la R07 pasas a la red y los servicios: `nmcli` y `systemctl`.
 
 ---
 

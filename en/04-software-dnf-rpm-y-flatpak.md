@@ -1205,7 +1205,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, why `gpgcheck=1` (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is.** Lesson R05 starts from here.
+**Leave the virtual machine as it is.** R05 starts from here.
 
 ### Not running?
 
@@ -1272,7 +1272,7 @@ link to the loose `.rpm` stayed unopened. What you take away:
 - **Flatpak** uses **remotes** like Flathub; each application needs a **runtime**, which weighs far more than it does,
   and **`uninstall --unused`** removes it when nobody uses it any more.
 
-In lesson R05 you move on to disks: partitions, file systems and mounts that survive the reboot.
+In R05 you move on to disks: partitions, file systems and mounts that survive the reboot.
 
 ---
 

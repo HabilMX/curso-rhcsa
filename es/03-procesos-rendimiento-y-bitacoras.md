@@ -1041,7 +1041,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Encontraste en la bitácora tus intentos fallidos de entrar, o confirmaste que no hubo (paso 5).
 - [ ] Explicaste con tus palabras, sin IA, por qué TERM va antes que KILL (ejercicio 3).
 
-**Deja la máquina virtual como está.** La lección R04 empieza desde aquí.
+**Deja la máquina virtual como está.** La R04 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -1102,7 +1102,7 @@ journal persistente antes de reiniciar en la noche. Lo que te llevas:
 - **`Storage=persistent`**, **`--flush`** y un reinicio dejan el journal en el disco. Se comprueba con
   **`--list-boots`**.
 
-En la lección R04 pasas al software: de dónde viene cada paquete y cómo se agrega un repositorio.
+En la R04 pasas al software: de dónde viene cada paquete y cómo se agrega un repositorio.
 
 ---
 

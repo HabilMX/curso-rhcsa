@@ -1030,7 +1030,7 @@ O que o `verifica` não consegue ver, você marca:
 - [ ] Você explicou com as suas palavras, sem IA, por que o `chcon` não fica e o `semanage fcontext` sim (exercício 2).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está,** com os seus três sites e o SELinux em `Enforcing`. A lição R11 começa daqui.
+**Deixe a máquina virtual como está,** com os seus três sites e o SELinux em `Enforcing`. A R11 começa daqui.
 
 ### Não funcionou?
 
@@ -1090,7 +1090,7 @@ A Lucía não desligou nada: leu três negações, e cada uma disse a ela o que 
 serviço, uma **pasta** com uma etiqueta que não era a da política, e um **booleano** desligado. Três consertos com nome,
 os três guardados, e o SELinux em `Enforcing` o tempo todo. Os comandos estão em cada «Nomeie».
 
-Na lição R11 você monta pastas que vivem em outro servidor, com NFS e autofs.
+Na R11 você monta pastas que vivem em outro servidor, com NFS e autofs.
 
 ---
 

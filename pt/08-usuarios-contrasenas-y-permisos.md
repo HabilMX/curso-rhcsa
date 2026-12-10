@@ -1382,7 +1382,7 @@ O que o `verifica` não pode ver, você marca:
 - [ ] Você explicou com as suas palavras, sem IA, por que pôr o `beto` no `wheel` era o conserto errado (exercício 3).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está,** com as suas contas e as suas pastas. A lição R09 começa daqui.
+**Deixe a máquina virtual como está,** com as suas contas e as suas pastas. A R09 começa daqui.
 
 ### Não funcionou?
 
@@ -1442,7 +1442,7 @@ a ACL são peças para decidir **de propósito** quem pode o quê, e um «permis
 tocar em qualquer coisa, corrige-se com o justo e confere-se que **mais ninguém** ganhou nada. Os comandos de cada
 peça estão nos «Nomeie» de cada passo.
 
-Na lição R09 você entra com chave SSH, copia entre servidores e abre no firewall só o necessário.
+Na R09 você entra com chave SSH, copia entre servidores e abre no firewall só o necessário.
 
 ---
 

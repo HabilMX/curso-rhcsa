@@ -716,7 +716,7 @@ Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Explicaste con tus palabras, sin IA, qué le pasa a cada enlace al borrar el original (ejercicio 2).
 - [ ] Acertaste 4 de 5 en el repaso final, cada uno con su razón.
 
-**Deja la máquina virtual como está.** La lección R02 empieza desde aquí.
+**Deja la máquina virtual como está.** La R02 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -769,7 +769,7 @@ flecha `->`. Lo que te llevas:
 - Cuando tengas una duda, empieza por la documentación del propio servidor: **`man`**, **`info`** y
   **`/usr/share/doc`**; `rpm -qd` lista la de cada paquete.
 
-En la lección R02 pasas al arranque: sus etapas, y cómo recupera el acceso quien administra el servidor cuando
+En la R02 pasas al arranque: sus etapas, y cómo recupera el acceso quien administra el servidor cuando
 nadie recuerda la contraseña de root.
 
 ---

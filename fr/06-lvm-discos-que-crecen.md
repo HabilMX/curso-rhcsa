@@ -1026,7 +1026,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
   fichiers (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle telle quelle,** avec ses trois disques en plus. La leçon R07 part d'ici.
+**Laisse la machine virtuelle telle quelle,** avec ses trois disques en plus. La R07 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1093,7 +1093,7 @@ espace libre et le bon disque. Ce que tu emportes :
 - XFS grandit mais ne se réduit pas. Le groupe du système, **`almalinux`**, on n'y touche pas.
 - Avant d'écrire, **trois informations** disent quel est le disque neuf, même s'il s'appelle autrement sur ta machine.
 
-Dans la leçon R07, tu passes au réseau et aux services : `nmcli` et `systemctl`.
+Dans la R07, tu passes au réseau et aux services : `nmcli` et `systemctl`.
 
 ---
 

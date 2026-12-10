@@ -1038,7 +1038,7 @@ What the `verifica` cannot see you tick yourself:
 - [ ] You explained in your own words, without AI, why `chcon` does not stay and `semanage fcontext` does (exercise 2).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its three sites and SELinux in `Enforcing`. Lesson R11 starts from here.
+**Leave the virtual machine as it is,** with its three sites and SELinux in `Enforcing`. R11 starts from here.
 
 ### Not running?
 
@@ -1098,7 +1098,7 @@ Lucía did not turn anything off: she read three denials, and each one told her 
 service's label, a **folder** with a label that was not the policy's, and a **boolean** turned off. Three fixes with a
 name, all three saved, and SELinux in `Enforcing` the whole time. The commands are in each «Name it».
 
-In lesson R11 you mount folders that live on another server, with NFS and autofs.
+In R11 you mount folders that live on another server, with NFS and autofs.
 
 ---
 

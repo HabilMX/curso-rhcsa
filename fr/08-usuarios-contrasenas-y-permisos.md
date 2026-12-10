@@ -1425,7 +1425,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi mettre `beto` dans `wheel` était la mauvaise solution (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle comme elle est,** avec ses comptes et ses dossiers. La leçon R09 commence d'ici.
+**Laisse la machine virtuelle comme elle est,** avec ses comptes et ses dossiers. La R09 commence d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1488,7 +1488,7 @@ la règle de `sudo`, l'umask, le setgid et l'ACL sont des pièces pour décider 
 on vérifie que **personne d'autre** n'a rien gagné. Les commandes de chaque pièce sont dans les « Nomme-le » de chaque
 étape.
 
-Dans la leçon R09, tu entres avec une clé SSH, tu copies entre serveurs et tu n'ouvres dans le pare-feu que le
+Dans la R09, tu entres avec une clé SSH, tu copies entre serveurs et tu n'ouvres dans le pare-feu que le
 nécessaire.
 
 ---

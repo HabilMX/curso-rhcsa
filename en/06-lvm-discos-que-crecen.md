@@ -997,7 +997,7 @@ Tick what `verifica` cannot see yourself:
   system (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its three extra disks. Lesson R07 starts from here.
+**Leave the virtual machine as it is,** with its three extra disks. R07 starts from here.
 
 ### Not running?
 
@@ -1061,7 +1061,7 @@ the correct disk. What you take away:
 - XFS grows but does not shrink. Do not touch the system group, **`almalinux`**.
 - Before writing, **three facts** say which disk is new, even if your machine calls it something else.
 
-In lesson R07, you move on to networking and services: `nmcli` and `systemctl`.
+In R07, you move on to networking and services: `nmcli` and `systemctl`.
 
 ---
 

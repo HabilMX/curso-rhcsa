@@ -910,7 +910,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
       passer de `shadow_t` à `?` et revenir à `shadow_t` après le réétiquetage (étape 4).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 sur 5.
 
-**Laisse la machine virtuelle telle quelle.** La leçon R03 part d'ici.
+**Laisse la machine virtuelle telle quelle.** La R03 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -971,7 +971,7 @@ réétiquetage et, en moins de dix minutes, elle avait la console de `cobranza2`
 - **Une console sans protection donne beaucoup de pouvoir.** Ce que fait l'étape 4 ne se fait que sur une machine à
   toi ou avec autorisation, et si quelque chose tourne mal, tu restaures `antes-r02`.
 
-Dans la leçon R03, tu passes à ce qui tourne une fois démarré : les processus, les priorités et les journaux qui ne
+Dans la R03, tu passes à ce qui tourne une fois démarré : les processus, les priorités et les journaux qui ne
 s'effacent pas.
 
 ---

@@ -734,7 +734,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, ce qui arrive à chaque lien quand on efface l'original (exercice 2).
 - [ ] Tu as eu 4 bonnes réponses sur 5 à la révision finale, chacune avec sa raison.
 
-**Laisse la machine virtuelle telle quelle.** La leçon R02 part d'ici.
+**Laisse la machine virtuelle telle quelle.** La R02 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -788,7 +788,7 @@ flèche `->`. Ce que tu emportes :
 - Quand tu as un doute, commence par la documentation du serveur lui-même : **`man`**, **`info`** et
   **`/usr/share/doc`** ; `rpm -qd` liste celle de chaque paquet.
 
-Dans la leçon R02, tu passes au démarrage : ses étapes, et comment la personne qui administre le serveur récupère
+Dans la R02, tu passes au démarrage : ses étapes, et comment la personne qui administre le serveur récupère
 l'accès quand personne ne se souvient du mot de passe de root.
 
 ---

@@ -921,7 +921,7 @@ O que o `verifica` não consegue ver, você marca:
 - [ ] Você explicou com as suas palavras, sem IA, por que o `nofail` vai numa montagem de rede (exercício 2).
 - [ ] Você respondeu a **Revisão** sem IA, acertando pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está,** com o servidor, o `fstab` e o autofs. A lição R12 começa daqui.
+**Deixe a máquina virtual como está,** com o servidor, o `fstab` e o autofs. A R12 começa daqui.
 
 ### Não funcionou?
 
@@ -980,7 +980,7 @@ O Marco já tem a resposta para a chefe. Se o servidor de arquivos estiver desli
 entre na pasta. Sem `nofail`, na nossa máquina ninguém conseguiu abrir uma sessão SSH nova durante um minuto e meio. Uma
 pasta, um só lugar, sempre em dia, e nenhuma inicialização travada. Os comandos estão em cada «Nomeie».
 
-Na lição R12 você automatiza: um script que lê a saída de um comando e que você programa para rodar sozinho.
+Na R12 você automatiza: um script que lê a saída de um comando e que você programa para rodar sozinho.
 
 ---
 

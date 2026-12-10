@@ -1202,7 +1202,7 @@ O que o `verifica` não consegue ver, você marca:
 - [ ] Você explicou com as suas palavras, sem IA, por que o `start` não basta (exercício 3).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está,** com as duas placas. A lição R08 começa daqui.
+**Deixe a máquina virtual como está,** com as duas placas. A R08 começa daqui.
 
 ### Não funcionou?
 
@@ -1270,7 +1270,7 @@ Tomás reiniciou o `facturas2` de propósito, e tudo voltou sozinho: o endereço
 - **`enabled`** não é **`active`**: `start` e `stop` mudam o agora; **`enable --now`** deixa um serviço rodando e
   habilitado.
 
-Na lição R08 você passa aos usuários, às senhas e às permissões deles.
+Na R08 você passa aos usuários, às senhas e às permissões deles.
 
 ---
 

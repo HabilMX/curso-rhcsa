@@ -1095,7 +1095,7 @@ What `verifica` cannot see, you tick yourself:
 - [ ] You explained in your own words, without AI, why UUID rather than `/dev/sdb1` (exercise 3).
 - [ ] You answered the **Review** without AI, with at least 4 out of 5.
 
-**Leave the virtual machine as it is,** with its new disk. Lesson R06 starts from here.
+**Leave the virtual machine as it is,** with its new disk. R06 starts from here.
 
 ### Not running?
 
@@ -1168,7 +1168,7 @@ rebooting, he tested `fstab`. What you take away:
   **`systemctl daemon-reload`**, **`mount -a`** and **`swapon -a`**, **before** rebooting. If it fails, boot stops in
   **emergency mode**, and you recover using the root password.
 
-In lesson R06 you move on to LVM: disks that grow, in many cases without unmounting them.
+In R06 you move on to LVM: disks that grow, in many cases without unmounting them.
 
 ---
 

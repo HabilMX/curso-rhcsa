@@ -1127,7 +1127,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi UUID et pas `/dev/sdb1` (exercice 3).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle telle quelle,** avec son disque neuf. La leçon R06 part d'ici.
+**Laisse la machine virtuelle telle quelle,** avec son disque neuf. La R06 part d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1200,7 +1200,7 @@ Avant de redémarrer, il a testé le `fstab`. Ce que tu emportes :
   **`sudo findmnt --verify`**, **`systemctl daemon-reload`**, **`mount -a`** et **`swapon -a`**, **avant** de
   redémarrer. S'il échoue, le démarrage s'arrête en **mode d'urgence**, et on en sort avec le mot de passe de root.
 
-Dans la leçon R06, tu passes à LVM : des disques qui grandissent, dans bien des cas sans les démonter.
+Dans la R06, tu passes à LVM : des disques qui grandissent, dans bien des cas sans les démonter.
 
 ---
 

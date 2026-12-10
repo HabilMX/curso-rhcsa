@@ -1053,7 +1053,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, pourquoi `chcon` ne reste pas et `semanage fcontext` oui (exercice 2).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle comme elle est,** avec ses trois sites et SELinux en `Enforcing`. La leçon R11 commence
+**Laisse la machine virtuelle comme elle est,** avec ses trois sites et SELinux en `Enforcing`. La R11 commence
 d'ici.
 
 ### Ça ne marche pas ?
@@ -1118,7 +1118,7 @@ service, un **dossier** avec une étiquette qui n'était pas celle de la politiq
 correctifs avec un nom, les trois enregistrés, et SELinux en `Enforcing` tout le temps. Les commandes sont dans chaque
 « Nomme-le ».
 
-Dans la leçon R11, tu montes des dossiers qui vivent sur un autre serveur, avec NFS et autofs.
+Dans la R11, tu montes des dossiers qui vivent sur un autre serveur, avec NFS et autofs.
 
 ---
 

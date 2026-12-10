@@ -879,7 +879,7 @@ O que o `verifica` não consegue ver, você marca:
       `shadow_t` para `?` e voltar a `shadow_t` depois do reetiquetamento (passo 4).
 - [ ] Você respondeu a **Revisão** sem IA, com pelo menos 4 de 5.
 
-**Deixe a máquina virtual como está.** A lição R03 começa daqui.
+**Deixe a máquina virtual como está.** A R03 começa daqui.
 
 ### Não funcionou?
 
@@ -938,7 +938,7 @@ tinha o console do `cobranza2` em manutenção. O que você leva:
 - **Um console sem proteção dá muito poder.** O que há no passo 4 se faz só em uma máquina sua ou com autorização, e
   se algo der errado, você restaura o `antes-r02`.
 
-Na lição R03 você passa ao que roda depois de iniciado: processos, prioridades e registros que não se apagam.
+Na R03 você passa ao que roda depois de iniciado: processos, prioridades e registros que não se apagam.
 
 ---
 

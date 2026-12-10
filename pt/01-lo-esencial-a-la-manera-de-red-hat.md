@@ -722,7 +722,7 @@ O que o `verifica` não consegue ver você mesmo marca:
 - [ ] Você explicou com suas palavras, sem IA, o que acontece com cada link ao apagar o original (exercício 2).
 - [ ] Você acertou 4 de 5 na revisão final, cada uma com a sua razão.
 
-**Deixe a máquina virtual como está.** A lição R02 começa daqui.
+**Deixe a máquina virtual como está.** A R02 começa daqui.
 
 ### Não funcionou?
 
@@ -776,7 +776,7 @@ O que aconteceu com Mariana dá para ver antes de apagar, com `ls -li`: o númer
 - Quando tiver uma dúvida, comece pela documentação do próprio servidor: **`man`**, **`info`** e
   **`/usr/share/doc`**; `rpm -qd` lista a de cada pacote.
 
-Na lição R02 você passa à inicialização: suas etapas, e como quem administra o servidor recupera o acesso quando
+Na R02 você passa à inicialização: suas etapas, e como quem administra o servidor recupera o acesso quando
 ninguém lembra a senha de root.
 
 ---

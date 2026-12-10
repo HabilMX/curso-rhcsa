@@ -945,7 +945,7 @@ Ce que le `verifica` ne peut pas voir, tu le coches toi-même :
 - [ ] Tu as expliqué avec tes mots, sans IA, la différence entre runtime et permanent (exercice 2).
 - [ ] Tu as répondu à la **Révision** sans IA, avec au moins 4 bonnes réponses sur 5.
 
-**Laisse la machine virtuelle comme elle est,** avec sa clé, sa page et son pare-feu. La leçon R10 commence d'ici.
+**Laisse la machine virtuelle comme elle est,** avec sa clé, sa page et son pare-feu. La R10 commence d'ici.
 
 ### Ça ne marche pas ?
 
@@ -1001,7 +1001,7 @@ Marco n'a pris aucun des deux raccourcis : **entrer**, **copier** et **ouvrir**
 utilise, et dans le pare-feu on n'ouvre **que ce qui est demandé**, sans toucher à la porte par où tu entres. Les
 commandes sont dans chaque « Nomme-le ».
 
-Dans la leçon R10, tu vois SELinux : pourquoi le `cp` de l'étape 5 comptait, et comment lire et corriger une étiquette.
+Dans la R10, tu vois SELinux : pourquoi le `cp` de l'étape 5 comptait, et comment lire et corriger une étiquette.
 
 ---
 

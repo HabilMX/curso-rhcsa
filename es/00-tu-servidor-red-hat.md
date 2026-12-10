@@ -426,7 +426,7 @@ con el verde. Lo que el `verifica` no puede ver lo marcas tú:
 - [ ] Antes del paso 5, `ls /noexiste` contestó en inglés, y después, en una sesión nueva, en español.
 - [ ] Creaste `prueba.txt` antes de restaurar `limpia`, y después ya no estaba (paso 6).
 
-**Deja la máquina virtual como está.** La lección R01 empieza desde aquí.
+**Deja la máquina virtual como está.** La R01 empieza desde aquí.
 
 ### ¿No te corre?
 
@@ -489,7 +489,7 @@ Lo que te llevas de aquí:
 - En la familia Red Hat, `sudo` es para el grupo **`wheel`** y los paquetes se instalan con **`dnf`**.
 - SELinux viene encendido. Se deja así.
 
-En la lección R01 vuelves a lo que ya sabes —archivos, enlaces y documentación— pero con las herramientas que pide el
+En la R01 vuelves a lo que ya sabes —archivos, enlaces y documentación— pero con las herramientas que pide el
 examen.
 
 ---
