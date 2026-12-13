@@ -1291,5 +1291,5 @@ Règles du cours, sans source externe :
 
 Chez Hábil, nous exploitons et modernisons l'infrastructure qui soutient des opérations critiques : serveurs Linux des
 deux familles, avec leurs services publiés et leurs couches de sécurité allumées, et la continuité de l'opération en
-premier. Si, dans ton équipe, il y a des serveurs où quelqu'un a éteint SELinux « pour que ça marche », parlons-en : la
-première conversation est sans frais. https://www.habil.mx/fr/
+premier. Si, dans ton équipe, il y a des serveurs où quelqu'un a éteint SELinux « pour que ça marche », parlons-en : le
+premier échange est sans frais. https://www.habil.mx/fr/

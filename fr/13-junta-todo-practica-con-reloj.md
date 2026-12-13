@@ -1464,4 +1464,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure qui soutient des opérations critiques : serveurs Linux des
 deux familles, avec leur stockage, leur réseau, leur sécurité et la continuité de l'opération en premier. Si, dans ton
 équipe, il y a des serveurs que personne n'ose redémarrer, ou des configurations qui ne vivent que dans la mémoire d'une
-personne, parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+personne, parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

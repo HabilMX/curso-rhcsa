@@ -1315,4 +1315,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure qui soutient des opérations critiques : serveurs Linux des
 deux familles, avec leurs tâches programmées, leur surveillance et la continuité de l'opération en premier. Si, dans ton
 équipe, il y a des scripts que quelqu'un lance à la main chaque matin, ou des tâches de cron dont personne ne sait si
-elles tournent encore, parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+elles tournent encore, parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

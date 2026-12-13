@@ -1420,4 +1420,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber :
 serveurs Linux des deux familles, leurs dépôts, leurs mises à jour et le contrôle de quel logiciel entre et d'où. Si
 dans ton équipe circulent des paquets `.rpm` isolés ou des dépôts dont personne ne se souvient qui les a déclarés,
-parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

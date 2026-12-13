@@ -657,5 +657,5 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber en
 panne : serveurs Linux des deux familles, réseaux, sauvegardes et déploiements, avec la même discipline que cette
 leçon —terminer et vérifier avant de le donner pour prêt— appliquée à la production. Si ton équipe a des serveurs dont
-personne ne sait trop comment ils sont restés, parlons-en : la première conversation est sans frais.
+personne ne sait trop comment ils sont restés, parlons-en : le premier échange est sans frais.
 https://www.habil.mx/fr/

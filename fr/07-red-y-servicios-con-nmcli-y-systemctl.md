@@ -1476,4 +1476,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber :
 serveurs Linux des deux familles, leur réseau, leur heure et les services qui doivent revenir tout seuls après
 n'importe quel redémarrage. Si, dans ton équipe, une coupure de courant veut encore dire vérifier à la main ce qui
-n'est pas revenu, parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+n'est pas revenu, parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

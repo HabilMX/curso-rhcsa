@@ -1337,4 +1337,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber :
 serveurs Linux des deux familles, leurs disques, leur stockage et ce qui doit se monter correctement à chaque
 démarrage. Si, dans ton équipe, vous voulez que faire grandir un disque ou changer le `fstab` soient des procédures
-reproductibles et réversibles, parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+reproductibles et réversibles, parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

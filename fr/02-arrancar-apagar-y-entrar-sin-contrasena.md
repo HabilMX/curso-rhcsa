@@ -1119,5 +1119,5 @@ Règles du cours, sans source externe :
 
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber :
 serveurs Linux des deux familles, sauvegardes, déploiements et les procédures pour les récupérer quand quelque chose
-ne démarre pas. Si ton équipe a des serveurs dont personne ne sait où est passé le mot de passe root, parlons-en : la
-première conversation est sans frais. https://www.habil.mx/fr/
+ne démarre pas. Si ton équipe a des serveurs dont personne ne sait où est passé le mot de passe root, parlons-en : le
+premier échange est sans frais. https://www.habil.mx/fr/

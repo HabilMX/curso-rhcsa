@@ -1273,4 +1273,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui ne peuvent pas tomber :
 serveurs Linux des deux familles, leurs performances, leurs journaux et ce qu'il faut pour savoir ce qui s'est passé
 quand quelque chose tombe. Si ton équipe redémarre des serveurs sans savoir pourquoi ils étaient lents, parlons-en :
-la première conversation est sans frais. https://www.habil.mx/fr/
+le premier échange est sans frais. https://www.habil.mx/fr/

@@ -1240,4 +1240,4 @@ Règles du cours, sans source externe :
 
 Chez Hábil, nous exploitons et modernisons l'infrastructure Linux des deux familles et son stockage. Si, dans ton
 équipe, vous voulez faire grandir le stockage sans arrêter l'exploitation et avec des procédures reproductibles,
-parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/

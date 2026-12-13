@@ -902,4 +902,4 @@ Règles du cours, sans source externe :
 Chez Hábil, nous exploitons et modernisons l'infrastructure où tournent des systèmes qui doivent rester disponibles :
 serveurs Linux des deux familles, sauvegardes, déploiements et la documentation qui permet à quelqu'un d'autre de les
 comprendre demain. Si ton équipe a des serveurs avec des sauvegardes que personne n'a essayé de désarchiver,
-parlons-en : la première conversation est sans frais. https://www.habil.mx/fr/
+parlons-en : le premier échange est sans frais. https://www.habil.mx/fr/
